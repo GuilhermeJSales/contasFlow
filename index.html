@@ -1,0 +1,1077 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ContasFlow - Controle de Contas, Dívidas & Pagamentos</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="theme-dark">
+  <!-- Toast Notifications Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- App Header -->
+  <header class="app-header">
+    <div class="header-container">
+      <div class="brand">
+        <div class="brand-icon">
+          <i class="fa-solid fa-wallet"></i>
+        </div>
+        <div class="brand-text">
+          <h1>Contas<span>Flow</span></h1>
+          <p>Gestão de Dívidas, Contas Fixas e Pagamentos</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button id="theme-toggle-btn" class="btn-icon" title="Alternar Modo Claro/Escuro" aria-label="Alternar tema">
+          <i class="fa-solid fa-sun" id="theme-icon"></i>
+        </button>
+        <button id="excel-export-header-btn" class="btn-secondary" title="Baixar Planilha Excel (.xlsx)">
+          <i class="fa-solid fa-file-excel text-emerald"></i>
+          <span>Baixar Excel</span>
+        </button>
+        <button id="backup-btn" class="btn-secondary" title="Exportar/Importar Dados">
+          <i class="fa-solid fa-arrow-right-arrow-left"></i>
+          <span>Backup</span>
+        </button>
+        <button id="main-add-action-btn" class="btn-primary">
+          <i class="fa-solid fa-plus"></i>
+          <span id="main-add-action-label">Nova Dívida</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <nav class="main-tabs-nav" aria-label="Navegação do Sistema">
+      <div class="tabs-container">
+        <button class="nav-tab active" data-tab="tab-debts">
+          <i class="fa-solid fa-chart-pie"></i>
+          <span>Dívidas & Abatimentos</span>
+          <span class="tab-badge" id="badge-debts-count">0</span>
+        </button>
+
+        <button class="nav-tab" data-tab="tab-fixed">
+          <i class="fa-solid fa-repeat"></i>
+          <span>Contas Fixas Mensais</span>
+          <span class="tab-badge badge-amber" id="badge-fixed-count">0</span>
+        </button>
+
+        <button class="nav-tab" data-tab="tab-history">
+          <i class="fa-solid fa-clock-rotate-left"></i>
+          <span>Histórico de Pagamentos</span>
+          <span class="tab-badge badge-emerald" id="badge-history-count">0</span>
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <!-- Main Content -->
+  <main class="main-wrapper">
+
+    <!-- ====================================================================
+         ABA 1: DÍVIDAS & ABATIMENTOS (Contas que vão diminuindo conforme paga)
+         ==================================================================== -->
+    <div id="tab-debts" class="tab-pane active">
+      <!-- Top Summary Dashboard Metrics -->
+      <section class="dashboard-cards" aria-label="Resumo das Dívidas">
+        <!-- Total Geral de Contas -->
+        <div class="stat-card total-bills">
+          <div class="stat-card-header">
+            <span class="stat-title">Total Cadastrado</span>
+            <div class="stat-icon"><i class="fa-solid fa-file-invoice-dollar"></i></div>
+          </div>
+          <div class="stat-value" id="stat-total-amount">R$ 0,00</div>
+          <div class="stat-footer">
+            <span id="stat-count-total">0 dívidas cadastradas</span>
+          </div>
+          <div class="card-glow"></div>
+        </div>
+
+        <!-- Total Já Pago -->
+        <div class="stat-card total-paid">
+          <div class="stat-card-header">
+            <span class="stat-title">Total Já Pago</span>
+            <div class="stat-icon"><i class="fa-solid fa-circle-check"></i></div>
+          </div>
+          <div class="stat-value" id="stat-total-paid">R$ 0,00</div>
+          <div class="stat-footer">
+            <span id="stat-paid-percentage" class="badge-pill bg-emerald-soft">0% quitado</span>
+            <span id="stat-payments-count">0 abatimentos</span>
+          </div>
+          <div class="card-glow"></div>
+        </div>
+
+        <!-- Saldo Restante -->
+        <div class="stat-card total-remaining">
+          <div class="stat-card-header">
+            <span class="stat-title">Saldo Restante</span>
+            <div class="stat-icon"><i class="fa-solid fa-hand-holding-dollar"></i></div>
+          </div>
+          <div class="stat-value" id="stat-total-remaining">R$ 0,00</div>
+          <div class="stat-footer">
+            <span id="stat-remaining-badge" class="badge-pill bg-amber-soft">Falta pagar</span>
+            <span id="stat-pending-count">0 pendentes</span>
+          </div>
+          <div class="card-glow"></div>
+        </div>
+
+        <!-- Contas Vencidas / Alertas -->
+        <div class="stat-card total-overdue">
+          <div class="stat-card-header">
+            <span class="stat-title">Vencidas / Em Alerta</span>
+            <div class="stat-icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
+          </div>
+          <div class="stat-value" id="stat-total-overdue">R$ 0,00</div>
+          <div class="stat-footer">
+            <span id="stat-overdue-count" class="badge-pill bg-rose-soft">0 vencidas</span>
+          </div>
+          <div class="card-glow"></div>
+        </div>
+      </section>
+
+      <!-- Global Progress Bar -->
+      <section class="global-progress-card">
+        <div class="progress-info">
+          <div class="progress-title-wrap">
+            <i class="fa-solid fa-chart-line"></i>
+            <span>Progresso Geral de Quitação das Dívidas</span>
+          </div>
+          <span class="progress-number" id="global-progress-text">0%</span>
+        </div>
+        <div class="progress-track-wrapper">
+          <div class="progress-track">
+            <div class="progress-bar-fill" id="global-progress-bar" style="width: 0%"></div>
+          </div>
+        </div>
+        <div class="progress-details">
+          <span id="progress-paid-detail">Pago: R$ 0,00</span>
+          <span id="progress-remaining-detail">Falta: R$ 0,00</span>
+        </div>
+      </section>
+
+      <!-- Controls Bar: Search, Filters & Quick Actions -->
+      <section class="controls-panel">
+        <div class="search-box">
+          <i class="fa-solid fa-magnifying-glass search-icon"></i>
+          <input type="text" id="search-input" placeholder="Buscar por dívida, categoria ou anotação..." autocomplete="off">
+          <button id="clear-search-btn" class="clear-btn" style="display: none;" title="Limpar busca">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+
+        <div class="filters-group">
+          <!-- Status Filter Tabs -->
+          <div class="filter-pills" id="status-filters">
+            <button class="filter-pill active" data-filter="all">Todas</button>
+            <button class="filter-pill" data-filter="pending">Pendentes</button>
+            <button class="filter-pill" data-filter="partial">Parciais</button>
+            <button class="filter-pill" data-filter="paid">Pagas</button>
+            <button class="filter-pill" data-filter="overdue">Vencidas</button>
+          </div>
+
+          <div class="filter-selects">
+            <!-- Category Filter -->
+            <div class="custom-select-wrap">
+              <select id="category-filter" aria-label="Filtrar por Categoria">
+                <option value="all">Todas Categorias</option>
+                <option value="Cartão de Crédito">Cartão de Crédito</option>
+                <option value="Moradia">Moradia / Aluguel</option>
+                <option value="Serviços">Serviços / Consumo</option>
+                <option value="Empréstimo/Financiamento">Empréstimo / Financiamento</option>
+                <option value="Transporte">Transporte</option>
+                <option value="Saúde">Saúde</option>
+                <option value="Educação">Educação</option>
+                <option value="Lazer">Lazer / Assinaturas</option>
+                <option value="Outros">Outros</option>
+              </select>
+            </div>
+
+            <!-- Sorting -->
+            <div class="custom-select-wrap">
+              <select id="sort-select" aria-label="Ordenar Contas">
+                <option value="dueDate-asc">Vencimento (Mais próximo)</option>
+                <option value="remaining-desc">Maior Saldo Restante</option>
+                <option value="remaining-asc">Menor Saldo Restante</option>
+                <option value="name-asc">Nome (A - Z)</option>
+                <option value="createdAt-desc">Mais Recentes</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Bills Display Section -->
+      <section class="bills-section">
+        <div class="section-header">
+          <div class="section-title">
+            <h2>Dívidas em Andamento</h2>
+            <span class="count-badge" id="visible-bills-count">0</span>
+            <small class="section-subtitle-hint">Clique no dropdown de cada card para ver as datas e parcelas pagas</small>
+          </div>
+          <div class="view-toggles">
+            <button id="view-grid-btn" class="btn-toggle active" title="Visualização em Cartões">
+              <i class="fa-solid fa-table-cells-large"></i>
+            </button>
+            <button id="view-list-btn" class="btn-toggle" title="Visualização em Lista">
+              <i class="fa-solid fa-list-ul"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Container where bills are rendered -->
+        <div id="bills-container" class="bills-grid">
+          <!-- Rendered by JavaScript -->
+        </div>
+
+        <!-- Empty State -->
+        <div id="empty-state" class="empty-state" style="display: none;">
+          <div class="empty-illustration">
+            <i class="fa-solid fa-receipt"></i>
+          </div>
+          <h3 id="empty-title">Nenhuma dívida cadastrada</h3>
+          <p id="empty-desc">Cadastre dívidas parceladas para acompanhar os abatimentos ou carregue exemplos.</p>
+          <div class="empty-actions">
+            <button id="empty-create-btn" class="btn-primary">
+              <i class="fa-solid fa-plus"></i> Cadastrar Nova Dívida
+            </button>
+            <button id="load-sample-btn" class="btn-secondary">
+              <i class="fa-solid fa-wand-magic-sparkles"></i> Carregar Exemplos Prontos
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ====================================================================
+         ABA 2: CONTAS FIXAS MENSAIS (Enel, Claro, Gás, Condomínio, Seguro, etc.)
+         ==================================================================== -->
+    <div id="tab-fixed" class="tab-pane" style="display: none;">
+      <!-- Atalhos rápidos para criar as contas fixas solicitadas -->
+      <section class="fixed-quick-bar">
+        <div class="quick-bar-header">
+          <div class="quick-bar-title">
+            <i class="fa-solid fa-bolt-lightning text-amber"></i>
+            <strong>Criar Conta Fixa Rápida:</strong>
+            <span>Clique para adicionar instantaneamente:</span>
+          </div>
+          <button id="btn-new-custom-fixed" class="btn-primary btn-sm">
+            <i class="fa-solid fa-plus"></i> Outra Conta Fixa
+          </button>
+        </div>
+        <div class="quick-preset-chips">
+          <button class="preset-chip" data-preset="Enel">
+            <i class="fa-solid fa-bolt text-amber"></i> Enel (Luz)
+          </button>
+          <button class="preset-chip" data-preset="Claro">
+            <i class="fa-solid fa-wifi text-rose"></i> Claro (Internet/Tel)
+          </button>
+          <button class="preset-chip" data-preset="Gás">
+            <i class="fa-solid fa-fire-burner text-purple"></i> Gás
+          </button>
+          <button class="preset-chip" data-preset="Condomínio">
+            <i class="fa-solid fa-building text-blue"></i> Condomínio
+          </button>
+          <button class="preset-chip" data-preset="Seguro do Carro">
+            <i class="fa-solid fa-shield-halved text-emerald"></i> Seguro do Carro
+          </button>
+        </div>
+      </section>
+
+      <!-- Resumo das Contas Fixas -->
+      <section class="dashboard-cards fixed-summary-cards" aria-label="Resumo das Contas Fixas">
+        <div class="stat-card">
+          <div class="stat-card-header">
+            <span class="stat-title">Total Fixo a Pagar</span>
+            <div class="stat-icon bg-blue-soft"><i class="fa-solid fa-calendar-check text-blue"></i></div>
+          </div>
+          <div class="stat-value" id="fixed-stat-total">R$ 0,00</div>
+          <div class="stat-footer">
+            <span id="fixed-stat-count">0 contas ativas</span>
+          </div>
+          <div class="card-glow"></div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-card-header">
+            <span class="stat-title">Faturas Pagas (Mês)</span>
+            <div class="stat-icon bg-emerald-soft"><i class="fa-solid fa-circle-check text-emerald"></i></div>
+          </div>
+          <div class="stat-value text-emerald" id="fixed-stat-paid">R$ 0,00</div>
+          <div class="stat-footer">
+            <span id="fixed-stat-paid-count" class="badge-pill bg-emerald-soft">0 quitadas</span>
+          </div>
+          <div class="card-glow"></div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-card-header">
+            <span class="stat-title">A Pagar Neste Mês</span>
+            <div class="stat-icon bg-amber-soft"><i class="fa-solid fa-clock text-amber"></i></div>
+          </div>
+          <div class="stat-value text-amber" id="fixed-stat-pending">R$ 0,00</div>
+          <div class="stat-footer">
+            <span id="fixed-stat-pending-count" class="badge-pill bg-amber-soft">0 pendentes</span>
+          </div>
+          <div class="card-glow"></div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-card-header">
+            <span class="stat-title">Fixas Vencidas</span>
+            <div class="stat-icon bg-rose-soft"><i class="fa-solid fa-triangle-exclamation text-rose"></i></div>
+          </div>
+          <div class="stat-value text-rose" id="fixed-stat-overdue">R$ 0,00</div>
+          <div class="stat-footer">
+            <span id="fixed-stat-overdue-count" class="badge-pill bg-rose-soft">0 vencidas</span>
+          </div>
+          <div class="card-glow"></div>
+        </div>
+      </section>
+
+      <!-- Seção com lista de contas fixas -->
+      <section class="bills-section">
+        <div class="section-header">
+          <div class="section-title">
+            <h2>Contas Fixas Cadastradas</h2>
+            <span class="count-badge" id="fixed-visible-count">0</span>
+            <small class="section-subtitle-hint">Edite valores a qualquer momento e marque como paga para arquivar no histórico</small>
+          </div>
+        </div>
+
+        <!-- Grid de Contas Fixas -->
+        <div id="fixed-bills-container" class="bills-grid">
+          <!-- Rendered by JavaScript -->
+        </div>
+
+        <!-- Empty State Contas Fixas -->
+        <div id="fixed-empty-state" class="empty-state" style="display: none;">
+          <div class="empty-illustration">
+            <i class="fa-solid fa-calendar-xmark"></i>
+          </div>
+          <h3>Nenhuma conta fixa cadastrada</h3>
+          <p>Use os botões de atalho rápido acima (Enel, Claro, Gás, Condomínio, Seguro) ou clique abaixo para cadastrar!</p>
+          <div class="empty-actions">
+            <button id="fixed-empty-add-btn" class="btn-primary">
+              <i class="fa-solid fa-plus"></i> Cadastrar Primeira Conta Fixa
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ====================================================================
+         ABA 3: HISTÓRICO GERAL DE PAGAMENTOS & QUITAÇÕES
+         ==================================================================== -->
+    <div id="tab-history" class="tab-pane" style="display: none;">
+      <!-- Resumo do Histórico -->
+      <section class="dashboard-cards" aria-label="Resumo do Histórico">
+        <div class="stat-card">
+          <div class="stat-card-header">
+            <span class="stat-title">Total Geral Pago no Histórico</span>
+            <div class="stat-icon bg-emerald-soft"><i class="fa-solid fa-receipt text-emerald"></i></div>
+          </div>
+          <div class="stat-value text-emerald" id="hist-tab-total-paid">R$ 0,00</div>
+          <div class="stat-footer">
+            <span id="hist-tab-total-records">0 lançamentos registrados</span>
+          </div>
+          <div class="card-glow"></div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-card-header">
+            <span class="stat-title">Contas Fixas Liquidadas</span>
+            <div class="stat-icon bg-blue-soft"><i class="fa-solid fa-file-circle-check text-blue"></i></div>
+          </div>
+          <div class="stat-value" id="hist-tab-fixed-paid">R$ 0,00</div>
+          <div class="stat-footer">
+            <span id="hist-tab-fixed-count">0 faturas pagas e arquivadas</span>
+          </div>
+          <div class="card-glow"></div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-card-header">
+            <span class="stat-title">Abatimentos em Dívidas</span>
+            <div class="stat-icon bg-purple-soft"><i class="fa-solid fa-hand-holding-dollar text-purple"></i></div>
+          </div>
+          <div class="stat-value" id="hist-tab-debts-paid">R$ 0,00</div>
+          <div class="stat-footer">
+            <span id="hist-tab-debts-count">0 parcelas abatidas</span>
+          </div>
+          <div class="card-glow"></div>
+        </div>
+      </section>
+
+      <!-- Painel de Filtros do Histórico -->
+      <section class="controls-panel">
+        <div class="filters-group" style="justify-content: flex-start; gap: 1rem;">
+          <div class="filter-pills" id="history-type-filters">
+            <button class="filter-pill active" data-type="all">Todos os Pagamentos</button>
+            <button class="filter-pill" data-type="fixed">Apenas Contas Fixas</button>
+            <button class="filter-pill" data-type="debt">Apenas Abatimentos de Dívida</button>
+          </div>
+
+          <div class="search-box" style="max-width: 340px; margin-left: auto;">
+            <i class="fa-solid fa-magnifying-glass search-icon"></i>
+            <input type="text" id="history-search-input" placeholder="Filtrar histórico por nome..." autocomplete="off">
+          </div>
+        </div>
+      </section>
+
+      <!-- Lista / Tabela do Histórico Completo -->
+      <section class="bills-section">
+        <div class="section-header">
+          <div class="section-title">
+            <h2>Extrato de Todos os Pagamentos Realizados</h2>
+            <span class="count-badge" id="history-visible-count">0</span>
+          </div>
+          <button id="btn-export-history-excel" class="btn-secondary btn-sm" title="Baixar Extrato do Histórico em Excel">
+            <i class="fa-solid fa-file-excel text-emerald"></i>
+            <span>Exportar Extrato (Excel)</span>
+          </button>
+        </div>
+
+        <div id="general-history-container" class="history-general-list">
+          <!-- Rendered by JavaScript -->
+        </div>
+
+        <!-- Empty State Histórico -->
+        <div id="history-empty-state" class="empty-state" style="display: none;">
+          <div class="empty-illustration">
+            <i class="fa-solid fa-clock-rotate-left"></i>
+          </div>
+          <h3>Nenhum pagamento registrado no histórico</h3>
+          <p>Conforme você for abatendo dívidas ou marcando contas fixas como pagas, elas aparecerão aqui detalhadas com as datas exatas!</p>
+        </div>
+      </section>
+    </div>
+
+  </main>
+
+  <!-- ====================================================================
+       MODAIS DO SISTEMA
+       ==================================================================== -->
+
+  <!-- MODAL: Nova / Editar Dívida (Contas que abatem) -->
+  <div id="bill-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <div class="modal-icon-badge" id="bill-modal-icon">
+            <i class="fa-solid fa-file-invoice"></i>
+          </div>
+          <div>
+            <h3 id="bill-modal-title">Lançar Nova Dívida</h3>
+            <p id="bill-modal-subtitle">Cadastre a dívida para abater os valores pagos conforme quitar</p>
+          </div>
+        </div>
+        <button class="modal-close-btn" data-close-modal="bill-modal" aria-label="Fechar modal">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <form id="bill-form" class="modal-form" novalidate>
+        <input type="hidden" id="bill-id">
+
+        <div class="form-row">
+          <div class="form-group full-width">
+            <label for="bill-name">
+              <span>Nome / Descrição da Dívida</span>
+              <span class="required">*</span>
+            </label>
+            <div class="input-with-icon">
+              <i class="fa-solid fa-tag"></i>
+              <input type="text" id="bill-name" placeholder="Ex: Cartão Nubank, Empréstimo Caixa, Acordo" required>
+            </div>
+            <span class="field-error" id="bill-name-error"></span>
+          </div>
+        </div>
+
+        <div class="form-row two-cols">
+          <div class="form-group">
+            <label for="bill-amount">
+              <span>Valor Total da Dívida (R$)</span>
+              <span class="required">*</span>
+            </label>
+            <div class="input-with-icon">
+              <i class="fa-solid fa-brazilian-real-sign"></i>
+              <input type="number" id="bill-amount" step="0.01" min="0.01" placeholder="8000,00" required>
+            </div>
+            <span class="field-error" id="bill-amount-error"></span>
+          </div>
+
+          <div class="form-group">
+            <label for="bill-due-date">
+              <span>Data de Vencimento</span>
+              <span class="required">*</span>
+            </label>
+            <div class="input-with-icon">
+              <i class="fa-regular fa-calendar-days"></i>
+              <input type="date" id="bill-due-date" required>
+            </div>
+            <span class="field-error" id="bill-due-date-error"></span>
+          </div>
+        </div>
+
+        <div class="form-row two-cols">
+          <div class="form-group">
+            <label for="bill-category">
+              <span>Categoria</span>
+            </label>
+            <div class="input-with-icon">
+              <i class="fa-solid fa-shapes"></i>
+              <select id="bill-category">
+                <option value="Cartão de Crédito">💳 Cartão de Crédito</option>
+                <option value="Empréstimo/Financiamento">🚗 Empréstimo / Financiamento</option>
+                <option value="Moradia">🏠 Moradia / Aluguel</option>
+                <option value="Serviços">💡 Serviços</option>
+                <option value="Transporte">⛽ Transporte</option>
+                <option value="Saúde">💊 Saúde</option>
+                <option value="Educação">🎓 Educação</option>
+                <option value="Lazer">🎬 Lazer</option>
+                <option value="Outros">📌 Outros</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="bill-initial-paid">
+              <span>Já pagou alguma quantia? (R$)</span>
+            </label>
+            <div class="input-with-icon">
+              <i class="fa-solid fa-coins"></i>
+              <input type="number" id="bill-initial-paid" step="0.01" min="0" placeholder="0,00 (opcional)">
+            </div>
+            <span class="field-hint">Se preenchido, será registrado como primeiro pagamento</span>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group full-width">
+            <label for="bill-notes">Observações / Detalhes (Opcional)</label>
+            <textarea id="bill-notes" rows="2" placeholder="Ex: Número de parcelas combinadas, dados para pagamento..."></textarea>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-text" data-close-modal="bill-modal">Cancelar</button>
+          <button type="submit" class="btn-primary" id="save-bill-btn">
+            <i class="fa-solid fa-floppy-disk"></i> Salvar Dívida
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Lançar Pagamento / Abatimento de Dívida -->
+  <div id="payment-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <div class="modal-icon-badge bg-emerald-soft">
+            <i class="fa-solid fa-money-bill-wave"></i>
+          </div>
+          <div>
+            <h3>Lançar Pagamento / Abatimento</h3>
+            <p>Informe o valor e o dia exato em que realizou o pagamento</p>
+          </div>
+        </div>
+        <button class="modal-close-btn" data-close-modal="payment-modal" aria-label="Fechar modal">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <!-- Bill summary within payment modal -->
+      <div class="bill-payment-summary" id="payment-bill-info">
+        <div class="summary-top">
+          <div class="summary-info">
+            <span class="summary-label">Dívida Selecionada:</span>
+            <strong id="pay-modal-bill-name">Nome da Dívida</strong>
+          </div>
+          <span id="pay-modal-category-badge" class="category-pill">Cartão de Crédito</span>
+        </div>
+        <div class="summary-amounts">
+          <div class="summary-item">
+            <span>Valor Total:</span>
+            <strong id="pay-modal-total">R$ 0,00</strong>
+          </div>
+          <div class="summary-item">
+            <span>Já Pago:</span>
+            <strong id="pay-modal-paid" class="text-emerald">R$ 0,00</strong>
+          </div>
+          <div class="summary-item highlight">
+            <span>Saldo Restante:</span>
+            <strong id="pay-modal-remaining" class="text-amber">R$ 0,00</strong>
+          </div>
+        </div>
+      </div>
+
+      <form id="payment-form" class="modal-form" novalidate>
+        <input type="hidden" id="pay-bill-id">
+
+        <div class="form-row two-cols">
+          <div class="form-group">
+            <label for="pay-amount">
+              <span>Valor que Pagou (R$)</span>
+              <span class="required">*</span>
+            </label>
+            <div class="input-with-icon">
+              <i class="fa-solid fa-brazilian-real-sign"></i>
+              <input type="number" id="pay-amount" step="0.01" min="0.01" placeholder="500,00" required>
+            </div>
+            <div class="quick-amount-actions">
+              <button type="button" id="pay-fill-full-btn" class="chip-action">
+                <i class="fa-solid fa-check-double"></i> Quitar Tudo (<span id="pay-quick-remaining-label">R$ 0,00</span>)
+              </button>
+              <button type="button" id="pay-fill-half-btn" class="chip-action">
+                50% do Restante
+              </button>
+            </div>
+            <span class="field-error" id="pay-amount-error"></span>
+          </div>
+
+          <div class="form-group">
+            <label for="pay-date">
+              <span>📅 Data que Fez o Pagamento</span>
+              <span class="required">*</span>
+            </label>
+            <div class="input-with-icon">
+              <i class="fa-regular fa-calendar-check"></i>
+              <input type="date" id="pay-date" required>
+            </div>
+            <span class="field-hint">Selecione o dia exato em que pagou</span>
+            <span class="field-error" id="pay-date-error"></span>
+          </div>
+        </div>
+
+        <div class="form-row two-cols">
+          <div class="form-group">
+            <label for="pay-method">Forma de Pagamento</label>
+            <div class="input-with-icon">
+              <i class="fa-solid fa-credit-card"></i>
+              <select id="pay-method">
+                <option value="Pix">⚡ Pix</option>
+                <option value="Boleto">📄 Boleto Bancário</option>
+                <option value="Transferência">🏦 Transferência / TED</option>
+                <option value="Cartão de Débito">💳 Cartão de Débito</option>
+                <option value="Dinheiro">💵 Dinheiro em Espécie</option>
+                <option value="Outro">✨ Outro</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="pay-note">Observação / Comprovante (Opcional)</label>
+            <div class="input-with-icon">
+              <i class="fa-regular fa-comment-dots"></i>
+              <input type="text" id="pay-note" placeholder="Ex: Parcela 1/3, comprovante no app...">
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-text" data-close-modal="payment-modal">Cancelar</button>
+          <button type="submit" class="btn-primary btn-emerald">
+            <i class="fa-solid fa-check"></i> Confirmar Abatimento
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Nova / Editar CONTA FIXA -->
+  <div id="fixed-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <div class="modal-icon-badge bg-amber-soft">
+            <i class="fa-solid fa-repeat"></i>
+          </div>
+          <div>
+            <h3 id="fixed-modal-title">Cadastrar Conta Fixa</h3>
+            <p id="fixed-modal-subtitle">Contas mensais como Enel, Claro, Gás, Condomínio ou Seguro</p>
+          </div>
+        </div>
+        <button class="modal-close-btn" data-close-modal="fixed-modal" aria-label="Fechar modal">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <form id="fixed-form" class="modal-form" novalidate>
+        <input type="hidden" id="fixed-id">
+
+        <div class="form-row">
+          <div class="form-group full-width">
+            <label for="fixed-name">
+              <span>Nome da Conta Fixa</span>
+              <span class="required">*</span>
+            </label>
+            <div class="input-with-icon">
+              <i class="fa-solid fa-file-invoice"></i>
+              <input type="text" id="fixed-name" placeholder="Ex: Enel, Claro, Gás, Condomínio, Seguro do Carro..." required>
+            </div>
+            <span class="field-hint">Você pode criar mais de uma com o mesmo nome (ex: Enel - Mês 10 e Enel - Mês 11)</span>
+            <span class="field-error" id="fixed-name-error"></span>
+          </div>
+        </div>
+
+        <div class="form-row two-cols">
+          <div class="form-group">
+            <label for="fixed-amount">
+              <span>Valor da Fatura (R$)</span>
+              <span class="required">*</span>
+            </label>
+            <div class="input-with-icon">
+              <i class="fa-solid fa-brazilian-real-sign"></i>
+              <input type="number" id="fixed-amount" step="0.01" min="0.01" placeholder="150,00" required>
+            </div>
+            <span class="field-error" id="fixed-amount-error"></span>
+          </div>
+
+          <div class="form-group">
+            <label for="fixed-due-date">
+              <span>Data de Vencimento</span>
+              <span class="required">*</span>
+            </label>
+            <div class="input-with-icon">
+              <i class="fa-regular fa-calendar-days"></i>
+              <input type="date" id="fixed-due-date" required>
+            </div>
+            <span class="field-error" id="fixed-due-date-error"></span>
+          </div>
+        </div>
+
+        <div class="form-row two-cols">
+          <div class="form-group">
+            <label for="fixed-preset-type">Tipo / Concessionária</label>
+            <div class="input-with-icon">
+              <i class="fa-solid fa-shapes"></i>
+              <select id="fixed-preset-type">
+                <option value="Enel">⚡ Enel / Energia Elétrica</option>
+                <option value="Claro">📱 Claro / Internet / Telefonia</option>
+                <option value="Gás">🔥 Gás / Naturgy / Botijão</option>
+                <option value="Condomínio">🏢 Condomínio</option>
+                <option value="Seguro do Carro">🚗 Seguro do Carro</option>
+                <option value="Água/Saneamento">💧 Água / Sabesp / Cedae</option>
+                <option value="Outro">📌 Outra Conta Fixa</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="fixed-notes">Mês de Referência / Obs (Opcional)</label>
+            <div class="input-with-icon">
+              <i class="fa-regular fa-comment-dots"></i>
+              <input type="text" id="fixed-notes" placeholder="Ex: Ref. Novembro, código barras...">
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-text" data-close-modal="fixed-modal">Cancelar</button>
+          <button type="submit" class="btn-primary" id="save-fixed-btn">
+            <i class="fa-solid fa-floppy-disk"></i> Salvar Conta Fixa
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Marcar CONTA FIXA como Paga (com data e próximo ciclo) -->
+  <div id="pay-fixed-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <div class="modal-icon-badge bg-emerald-soft">
+            <i class="fa-solid fa-circle-check"></i>
+          </div>
+          <div>
+            <h3>Marcar Conta Fixa como Paga</h3>
+            <p>Confirme a data do pagamento para arquivar no histórico</p>
+          </div>
+        </div>
+        <button class="modal-close-btn" data-close-modal="pay-fixed-modal" aria-label="Fechar modal">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <form id="pay-fixed-form" class="modal-form" novalidate>
+        <input type="hidden" id="pay-fixed-item-id">
+
+        <div class="bill-payment-summary" style="margin: 0 0 1rem 0;">
+          <div class="summary-top">
+            <div class="summary-info">
+              <span class="summary-label">Conta a Quitar:</span>
+              <strong id="pay-fixed-display-name">Enel</strong>
+            </div>
+            <span id="pay-fixed-display-badge" class="category-pill bg-amber-soft">Energia</span>
+          </div>
+          <div class="summary-amounts" style="grid-template-columns: 1fr 1fr;">
+            <div class="summary-item">
+              <span>Vencimento Original:</span>
+              <strong id="pay-fixed-display-due">-</strong>
+            </div>
+            <div class="summary-item highlight">
+              <span>Valor da Fatura:</span>
+              <strong id="pay-fixed-display-amount" class="text-emerald">R$ 0,00</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-row two-cols">
+          <div class="form-group">
+            <label for="pay-fixed-amount">
+              <span>Valor Pago Real (R$)</span>
+              <span class="required">*</span>
+            </label>
+            <div class="input-with-icon">
+              <i class="fa-solid fa-brazilian-real-sign"></i>
+              <input type="number" id="pay-fixed-amount" step="0.01" min="0.01" required>
+            </div>
+            <span class="field-hint">Altere caso tenha tido acréscimo ou desconto</span>
+          </div>
+
+          <div class="form-group">
+            <label for="pay-fixed-date">
+              <span>📅 Data que Fez o Pagamento</span>
+              <span class="required">*</span>
+            </label>
+            <div class="input-with-icon">
+              <i class="fa-regular fa-calendar-check"></i>
+              <input type="date" id="pay-fixed-date" required>
+            </div>
+            <span class="field-error" id="pay-fixed-date-error"></span>
+          </div>
+        </div>
+
+        <div class="form-row two-cols">
+          <div class="form-group">
+            <label for="pay-fixed-method">Forma de Pagamento</label>
+            <div class="input-with-icon">
+              <i class="fa-solid fa-credit-card"></i>
+              <select id="pay-fixed-method">
+                <option value="Pix">⚡ Pix</option>
+                <option value="Débito Automático">🔄 Débito Automático</option>
+                <option value="Boleto">📄 Boleto Bancário</option>
+                <option value="Cartão de Crédito">💳 Cartão de Crédito</option>
+                <option value="Dinheiro">💵 Dinheiro</option>
+                <option value="Outro">✨ Outro</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="pay-fixed-note">Comprovante / Anotação (Opcional)</label>
+            <div class="input-with-icon">
+              <i class="fa-regular fa-comment-dots"></i>
+              <input type="text" id="pay-fixed-note" placeholder="Ex: Autenticação bancária 4812...">
+            </div>
+          </div>
+        </div>
+
+        <!-- Opção de gerar para o próximo mês -->
+        <div class="next-cycle-box">
+          <label class="checkbox-container">
+            <input type="checkbox" id="pay-fixed-generate-next" checked>
+            <span class="checkmark"></span>
+            <strong>Gerar automaticamente a fatura do próximo mês?</strong>
+          </label>
+          <div id="next-cycle-fields" class="form-row two-cols" style="margin-top: 0.75rem;">
+            <div class="form-group">
+              <label for="next-cycle-date">Novo Vencimento (+1 Mês)</label>
+              <input type="date" id="next-cycle-date">
+            </div>
+            <div class="form-group">
+              <label for="next-cycle-amount">Valor Previsto (R$)</label>
+              <input type="number" id="next-cycle-amount" step="0.01">
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-text" data-close-modal="pay-fixed-modal">Cancelar</button>
+          <button type="submit" class="btn-primary btn-emerald">
+            <i class="fa-solid fa-check"></i> Concluir e Arquivar no Histórico
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Histórico Individual de uma Dívida -->
+  <div id="history-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <div class="modal-icon-badge bg-blue-soft">
+            <i class="fa-solid fa-clock-rotate-left"></i>
+          </div>
+          <div>
+            <h3 id="history-modal-title">Histórico de Abatimentos da Dívida</h3>
+            <p id="history-modal-subtitle">Veja os dias e valores das parcelas pagas</p>
+          </div>
+        </div>
+        <button class="modal-close-btn" data-close-modal="history-modal" aria-label="Fechar modal">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="history-modal-body">
+        <div class="history-summary-box">
+          <div class="stat-mini">
+            <span class="label">Valor Total da Dívida:</span>
+            <strong id="hist-total">R$ 0,00</strong>
+          </div>
+          <div class="stat-mini">
+            <span class="label">Total Já Pago:</span>
+            <strong id="hist-paid" class="text-emerald">R$ 0,00</strong>
+          </div>
+          <div class="stat-mini">
+            <span class="label">Saldo que Resta:</span>
+            <strong id="hist-remaining" class="text-amber">R$ 0,00</strong>
+          </div>
+          <div class="stat-mini">
+            <span class="label">Progresso:</span>
+            <strong id="hist-percent" class="text-purple">0%</strong>
+          </div>
+        </div>
+
+        <div class="history-list-header">
+          <h4>Lançamentos Realizados (<span id="hist-count">0</span>)</h4>
+          <button id="hist-add-pay-btn" class="btn-sm btn-primary">
+            <i class="fa-solid fa-plus"></i> Novo Pagamento
+          </button>
+        </div>
+
+        <!-- Timeline of payments -->
+        <div id="history-items-container" class="history-timeline">
+          <!-- Rendered by JavaScript -->
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" data-close-modal="history-modal">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Gerenciar Dados / Backup -->
+  <div id="backup-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <div class="modal-icon-badge bg-purple-soft">
+            <i class="fa-solid fa-database"></i>
+          </div>
+          <div>
+            <h3>Segurança dos Seus Dados</h3>
+            <p>Seus dados estão salvos no navegador (LocalStorage)</p>
+          </div>
+        </div>
+        <button class="modal-close-btn" data-close-modal="backup-modal" aria-label="Fechar modal">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="backup-options">
+        <!-- Exportação para Excel (.xlsx) -->
+        <div class="backup-item" style="border-color: rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.04);">
+          <div class="backup-text">
+            <strong class="text-emerald"><i class="fa-solid fa-file-excel"></i> Exportar para Planilha Excel (.xlsx)</strong>
+            <p>Gera um arquivo oficial do Microsoft Excel com abas separadas para Dívidas/Abatimentos, Contas Fixas e Histórico.</p>
+          </div>
+          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+            <button id="modal-export-xlsx-btn" class="btn-primary btn-emerald">
+              <i class="fa-solid fa-download"></i> Baixar .XLSX
+            </button>
+            <button id="modal-export-csv-btn" class="btn-secondary" title="Exportar como arquivo CSV compatível com Excel">
+              <i class="fa-solid fa-file-csv"></i> CSV (Excel)
+            </button>
+          </div>
+        </div>
+
+        <div class="backup-item">
+          <div class="backup-text">
+            <strong>Exportar Backup (JSON)</strong>
+            <p>Baixe um arquivo seguro com todas as dívidas, contas fixas e histórico de pagamentos.</p>
+          </div>
+          <button id="export-json-btn" class="btn-primary">
+            <i class="fa-solid fa-download"></i> Baixar Backup
+          </button>
+        </div>
+
+        <div class="backup-item">
+          <div class="backup-text">
+            <strong>Importar / Restaurar Backup</strong>
+            <p>Restaure suas contas a partir de um arquivo JSON salvo anteriormente.</p>
+          </div>
+          <label class="btn-secondary file-upload-label">
+            <i class="fa-solid fa-upload"></i> Selecionar Arquivo
+            <input type="file" id="import-json-input" accept=".json" style="display: none;">
+          </label>
+        </div>
+
+        <div class="backup-item">
+          <div class="backup-text">
+            <strong>Carregar Dados de Exemplo</strong>
+            <p>Adiciona dívidas com múltiplos pagamentos em datas diferentes e as contas fixas (Enel, Claro, Gás, etc.).</p>
+          </div>
+          <button id="modal-sample-btn" class="btn-secondary">
+            <i class="fa-solid fa-wand-magic-sparkles"></i> Carregar Exemplos
+          </button>
+        </div>
+
+        <div class="backup-item danger-zone">
+          <div class="backup-text">
+            <strong class="text-rose">Zerar Todas as Contas</strong>
+            <p>Apaga permanentemente todos os registros salvos do LocalStorage deste navegador.</p>
+          </div>
+          <button id="reset-all-btn" class="btn-danger">
+            <i class="fa-solid fa-trash-can"></i> Limpar Tudo
+          </button>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" data-close-modal="backup-modal">Concluir</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Confirmation Dialog -->
+  <div id="confirm-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <div class="modal-icon-badge bg-rose-soft">
+            <i class="fa-solid fa-triangle-exclamation"></i>
+          </div>
+          <div>
+            <h3 id="confirm-title">Confirmar Exclusão</h3>
+            <p id="confirm-subtitle">Essa ação não poderá ser desfeita.</p>
+          </div>
+        </div>
+        <button class="modal-close-btn" data-close-modal="confirm-modal" aria-label="Fechar modal">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="modal-body-simple">
+        <p id="confirm-message">Você tem certeza que deseja excluir este item?</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-text" data-close-modal="confirm-modal">Cancelar</button>
+        <button type="button" id="confirm-action-btn" class="btn-danger">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
