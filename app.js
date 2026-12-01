@@ -51,6 +51,8 @@
     viewMode: 'grid',
     activeBillForPayment: null,
     activeBillForHistory: null,
+    activeBillForPurchases: null,
+    editingPurchases: [],
     activeFixedForPayment: null,
     confirmActionCallback: null
   };
@@ -89,6 +91,22 @@
     const month = String(date.getMonth() + 1).padStart(2, '0');
     const day = String(date.getDate()).padStart(2, '0');
     return `${year}-${month}-${day}`;
+  }
+
+  function getNextMonthlyDueDate(dateStr) {
+    const [year, month, day] = dateStr.split('-').map(Number);
+    const nextMonth = new Date(year, month, 1);
+    const lastDayOfNextMonth = new Date(nextMonth.getFullYear(), nextMonth.getMonth() + 1, 0).getDate();
+    const nextDay = String(Math.min(day, lastDayOfNextMonth)).padStart(2, '0');
+    const nextYear = nextMonth.getFullYear();
+    const nextMonthNumber = String(nextMonth.getMonth() + 1).padStart(2, '0');
+    return `${nextYear}-${nextMonthNumber}-${nextDay}`;
+  }
+
+  function advanceCreditCardDueDate(bill) {
+    if (bill.category !== 'Cartão de Crédito' || !bill.dueDate) return false;
+    bill.dueDate = getNextMonthlyDueDate(bill.dueDate);
+    return true;
   }
 
   function generateId() {
@@ -219,14 +237,167 @@
     renderAll();
   }
 
+  // Métricas Individuais de uma Compra do Cartão de Crédito
+  function getPurchaseMetrics(p, closingDay) {
+    const totalAmount = Number(p.totalAmount) || 0;
+    const installmentsCount = Math.max(1, parseInt(p.installmentsCount) || 1);
+    const paidInstallments = Math.min(installmentsCount, Math.max(0, parseInt(p.paidInstallments) || 0));
+    const remainingInstallments = Math.max(0, installmentsCount - paidInstallments);
+    const installmentAmount = p.installmentAmount ? Number(p.installmentAmount) : (totalAmount / installmentsCount);
+    const paidAmount = paidInstallments * installmentAmount;
+    const remainingAmount = Math.max(0, remainingInstallments * installmentAmount);
+    const isCompleted = remainingInstallments === 0;
+    const currentMonth = getTodayDateISO().slice(0, 7);
+    let paidThisMonth = false;
+    let currentClosingDay = null;
+    const configuredClosingDay = Number(closingDay);
+    if (Number.isInteger(configuredClosingDay) && configuredClosingDay >= 1 && configuredClosingDay <= 31) {
+      const [year, month] = currentMonth.split('-').map(Number);
+      const lastDayOfMonth = new Date(year, month, 0).getDate();
+      currentClosingDay = Math.min(configuredClosingDay, lastDayOfMonth);
+    }
+
+    if (p.lastInstallmentPaidInvoiceMonth === currentMonth) {
+      paidThisMonth = true;
+    } else if (p.lastInstallmentPaidDate && p.lastInstallmentPaidDate.slice(0, 7) === currentMonth) {
+      if (currentClosingDay !== null) {
+        const lastPaidDay = Number(p.lastInstallmentPaidDate.slice(8, 10));
+        paidThisMonth = lastPaidDay >= currentClosingDay;
+      } else {
+        paidThisMonth = true;
+      }
+    }
+
+    const purchaseDate = p.purchaseDate || (p.createdAt ? p.createdAt.slice(0, 10) : '');
+    const purchaseAfterCurrentClosing = currentClosingDay !== null &&
+      purchaseDate.slice(0, 7) === currentMonth &&
+      Number(purchaseDate.slice(8, 10)) > currentClosingDay;
+    const monthAmount = remainingInstallments > 0 && !paidThisMonth && !purchaseAfterCurrentClosing
+      ? installmentAmount
+      : 0;
+    const percentPaid = Math.min(100, Math.round((paidInstallments / installmentsCount) * 100));
+
+    return {
+      totalAmount,
+      installmentsCount,
+      paidInstallments,
+      remainingInstallments,
+      installmentAmount,
+      paidAmount,
+      remainingAmount,
+      isCompleted,
+      monthAmount,
+      percentPaid
+    };
+  }
+
+  // Métricas Consolidadas das Compras de um Cartão de Crédito
+  function getCreditCardMetrics(bill) {
+    const isCreditCard = bill && bill.category === 'Cartão de Crédito';
+    const purchases = (bill && Array.isArray(bill.purchases)) ? bill.purchases : [];
+
+    if (!isCreditCard || purchases.length === 0) {
+      return {
+        isCreditCard,
+        hasPurchases: false,
+        purchasesCount: 0,
+        activePurchasesCount: 0,
+        purchasesTotal: 0,
+        monthAmount: 0,
+        nextMonthAmount: null,
+        paidTotal: 0,
+        remainingTotal: 0,
+        percentPaid: 0,
+        purchases: []
+      };
+    }
+
+    let purchasesTotal = 0;
+    let monthAmount = 0;
+    let nextMonthAmount = 0;
+    let paidTotal = 0;
+    let remainingTotal = 0;
+    let activePurchasesCount = 0;
+
+    const mappedPurchases = purchases.map(p => {
+      const pm = getPurchaseMetrics(p, bill.closingDay);
+      purchasesTotal += pm.totalAmount;
+      monthAmount += pm.monthAmount;
+      if (pm.remainingInstallments > (pm.monthAmount > 0 ? 1 : 0)) {
+        nextMonthAmount += pm.installmentAmount;
+      }
+      paidTotal += pm.paidAmount;
+      remainingTotal += pm.remainingAmount;
+      if (!pm.isCompleted) activePurchasesCount++;
+      return { ...p, metrics: pm };
+    });
+
+    const percentPaid = purchasesTotal > 0 ? Math.min(100, Math.round((paidTotal / purchasesTotal) * 100)) : 0;
+
+    const currentMonth = getTodayDateISO().slice(0, 7);
+    const invoicePaidAmount = (Array.isArray(bill.payments) ? bill.payments : [])
+      .filter(payment => payment.invoiceMonth === currentMonth)
+      .reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0);
+    monthAmount = Math.max(0, monthAmount - invoicePaidAmount);
+    paidTotal += invoicePaidAmount;
+    remainingTotal = Math.max(0, remainingTotal - invoicePaidAmount);
+
+    return {
+      isCreditCard: true,
+      hasPurchases: true,
+      purchasesCount: purchases.length,
+      activePurchasesCount,
+      purchasesTotal,
+      monthAmount,
+      nextMonthAmount,
+      paidTotal,
+      remainingTotal,
+      percentPaid,
+      purchases: mappedPurchases
+    };
+  }
+
+  function completeCreditCardInvoice(bill, paymentDate) {
+    const invoiceMonth = paymentDate.slice(0, 7);
+    bill.purchases.forEach(p => {
+      const pm = getPurchaseMetrics(p, bill.closingDay);
+      if (pm.monthAmount > 0) {
+        p.paidInstallments = pm.paidInstallments + 1;
+        p.lastInstallmentPaidDate = paymentDate;
+        p.lastInstallmentPaidInvoiceMonth = invoiceMonth;
+      }
+    });
+
+    bill.payments.forEach(payment => {
+      if (payment.invoiceMonth === invoiceMonth) delete payment.invoiceMonth;
+    });
+
+    return advanceCreditCardDueDate(bill);
+  }
+
   // Métricas de Dívidas
   function getBillMetrics(bill) {
-    const totalAmount = Number(bill.totalAmount) || 0;
+    const cardMetrics = getCreditCardMetrics(bill);
     const payments = Array.isArray(bill.payments) ? bill.payments : [];
 
-    const totalPaid = payments.reduce((acc, p) => acc + (Number(p.amount) || 0), 0);
-    const remainingAmount = Math.max(0, totalAmount - totalPaid);
-    const percentPaid = totalAmount > 0 ? Math.min(100, Math.round((totalPaid / totalAmount) * 100)) : 0;
+    let totalAmount, totalPaid, remainingAmount, percentPaid, paymentsCount;
+
+    if (cardMetrics.hasPurchases) {
+      // Para cartão com compras cadastradas: usar métricas das parcelas como fonte autoritativa
+      totalAmount = cardMetrics.purchasesTotal;
+      totalPaid = cardMetrics.paidTotal;
+      remainingAmount = Math.max(0, cardMetrics.remainingTotal);
+      percentPaid = cardMetrics.percentPaid;
+      paymentsCount = cardMetrics.purchases.filter(p => p.metrics && p.metrics.paidInstallments > 0).length;
+    } else {
+      // Dívida comum ou cartão sem compras: usar array de pagamentos
+      totalAmount = Number(bill.totalAmount) || 0;
+      const paymentsPaid = payments.reduce((acc, p) => acc + (Number(p.amount) || 0), 0);
+      totalPaid = paymentsPaid;
+      remainingAmount = Math.max(0, totalAmount - totalPaid);
+      percentPaid = totalAmount > 0 ? Math.min(100, Math.round((totalPaid / totalAmount) * 100)) : 0;
+      paymentsCount = payments.length;
+    }
 
     const today = getTodayDateISO();
     const isPaid = remainingAmount <= 0.009;
@@ -260,8 +431,9 @@
       isToday,
       status,
       statusLabel,
-      paymentsCount: payments.length,
-      payments
+      paymentsCount,
+      payments,
+      cardMetrics
     };
   }
 
@@ -469,6 +641,70 @@
       dropdownRowsHTML = `<div style="font-size: 0.75rem; color: var(--text-subtle); padding: 0.25rem 0;">Nenhum pagamento registrado ainda.</div>`;
     }
 
+    // Dropdown de Compras do Cartão de Crédito (se houver compras)
+    const isCreditCard = bill.category === 'Cartão de Crédito';
+    let cardMonthBannerHTML = '';
+    let cardPurchasesDropdownHTML = '';
+
+    if (isCreditCard) {
+      const invoiceAmount = m.cardMetrics.hasPurchases ? m.cardMetrics.monthAmount : m.remainingAmount;
+      cardMonthBannerHTML = `
+        <div class="card-invoice-month-banner">
+          <div class="invoice-month-info">
+            <span class="invoice-month-label">
+              <i class="fa-solid fa-credit-card"></i> Fatura Deste Mês (A Pagar)
+            </span>
+            <span class="invoice-month-val">${formatMoney(invoiceAmount)}</span>
+          </div>
+          <div class="invoice-next-info">
+            <span class="invoice-next-label">
+              <i class="fa-solid fa-calendar-plus"></i> Próxima fatura (estimativa)
+            </span>
+            <span class="invoice-next-val">${m.cardMetrics.hasPurchases ? formatMoney(m.cardMetrics.nextMonthAmount) : '—'}</span>
+          </div>
+          <span class="invoice-month-badge">
+            ${m.cardMetrics.hasPurchases ? `${m.cardMetrics.activePurchasesCount} compra(s) ativas` : 'A vencer'}
+          </span>
+        </div>
+      `;
+
+      if (m.cardMetrics.hasPurchases) {
+        cardPurchasesDropdownHTML = `
+          <div class="card-purchases-dropdown" id="card-dropdown-${bill.id}">
+            <button type="button" class="dropdown-toggle-btn" data-toggle-card-dropdown="card-dropdown-${bill.id}">
+              <span class="toggle-text">
+                <i class="fa-solid fa-bag-shopping" style="color: #a78bfa;"></i>
+                <span>Ver ${bill.purchases.length} compra(s) e parcelas faltantes</span>
+              </span>
+              <span class="toggle-amount" style="color: #c084fc;">Fatura: ${formatMoney(m.cardMetrics.monthAmount)}</span>
+              <i class="fa-solid fa-chevron-down toggle-arrow"></i>
+            </button>
+            <div class="dropdown-content">
+              ${m.cardMetrics.purchases.map(p => `
+                <div class="card-purchase-item-row">
+                  <div class="purchase-row-left">
+                    <span class="purchase-row-store">${escapeHTML(p.description)}</span>
+                    <span class="purchase-row-plan">${formatMoney(p.metrics.totalAmount)} em ${p.metrics.installmentsCount}x de ${formatMoney(p.metrics.installmentAmount)}</span>
+                  </div>
+                  <div class="purchase-row-right">
+                    <span class="purchase-row-month-val">${p.metrics.isCompleted ? 'Quitada' : formatMoney(p.metrics.installmentAmount) + '/mês'}</span>
+                    <span class="remaining-installments-badge ${p.metrics.isCompleted ? 'completed' : ''}">
+                      ${p.metrics.isCompleted ? '✓ Quitada' : `⏳ Faltam ${p.metrics.remainingInstallments} de ${p.metrics.installmentsCount} (${formatMoney(p.metrics.remainingAmount)})`}
+                    </span>
+                  </div>
+                </div>
+              `).join('')}
+              <div class="card-purchases-drawer-footer">
+                <button type="button" class="btn-sm btn-secondary btn-manage-purchases-drawer" data-id="${bill.id}">
+                  <i class="fa-solid fa-pen-to-square"></i> Gerenciar / Adicionar Compras
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+    }
+
     return `
       <div class="bill-card status-${m.status}" data-bill-id="${bill.id}">
         <!-- Topo: Categoria e Status -->
@@ -492,10 +728,12 @@
           </div>
         </div>
 
+        ${cardMonthBannerHTML}
+
         <!-- Bloco de Valores (Diminui conforme paga!) -->
         <div class="bill-amounts-grid">
           <div class="amount-col">
-            <span class="amount-label">Valor Original</span>
+            <span class="amount-label">${isCreditCard ? 'Total Compras' : 'Valor Original'}</span>
             <span class="amount-val">${formatMoney(m.totalAmount)}</span>
           </div>
           <div class="amount-col remaining-col">
@@ -503,7 +741,7 @@
             <span class="amount-val">${formatMoney(m.remainingAmount)}</span>
           </div>
           <div class="amount-col paid-col">
-            <span class="amount-label">Já Pago (${m.paymentsCount}x)</span>
+            <span class="amount-label">${isCreditCard && m.cardMetrics.hasPurchases ? `Já Pago (parcelas)` : `Já Pago (${m.paymentsCount}x)`}</span>
             <span class="amount-val">${formatMoney(m.totalPaid)}</span>
           </div>
           <div class="amount-col">
@@ -522,6 +760,8 @@
             <div class="bill-progress-fill" style="width: ${m.percentPaid}%"></div>
           </div>
         </div>
+
+        ${cardPurchasesDropdownHTML}
 
         <!-- DROPDOWN DE DATAS DE PAGAMENTO (ITEM 2 DO USUÁRIO) -->
         <div class="bill-payments-dropdown" id="dropdown-${bill.id}">
@@ -546,10 +786,16 @@
             </button>
           ` : `
             <button class="btn-pay-action btn-trigger-payment" data-id="${bill.id}" title="Lançar valor pago nesta conta">
-              <i class="fa-solid fa-hand-holding-dollar"></i> Abater / Pagar
+              ${isCreditCard ? '<i class="fa-solid fa-credit-card"></i> Pagar Fatura' : '<i class="fa-solid fa-hand-holding-dollar"></i> Abater / Pagar'}
             </button>
           `}
           
+          ${isCreditCard ? `
+            <button class="card-icon-btn btn-trigger-card-modal" data-id="${bill.id}" title="Ver compras e parcelas deste cartão">
+              <i class="fa-solid fa-bag-shopping"></i>
+            </button>
+          ` : ''}
+
           <button class="card-icon-btn btn-trigger-history" data-id="${bill.id}" title="Ver histórico completo em modal">
             <i class="fa-solid fa-clock-rotate-left"></i>
           </button>
@@ -575,6 +821,25 @@
         if (dropdown) {
           dropdown.classList.toggle('expanded');
         }
+      });
+    });
+
+    // Dropdown de Compras do Cartão
+    document.querySelectorAll('[data-toggle-card-dropdown]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const targetId = btn.getAttribute('data-toggle-card-dropdown');
+        const dropdown = document.getElementById(targetId);
+        if (dropdown) {
+          dropdown.classList.toggle('expanded');
+        }
+      });
+    });
+
+    // Abrir Modal de Compras e Parcelas do Cartão
+    document.querySelectorAll('.btn-trigger-card-modal, .btn-manage-purchases-drawer').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openCardPurchasesModal(btn.dataset.id);
       });
     });
 
@@ -852,14 +1117,461 @@
     });
   }
 
+  // ========================================================================
+  // GERENCIAMENTO DE COMPRAS DO CARTÃO NO FORMULÁRIO DE CADASTRO/EDIÇÃO
+  // ========================================================================
+  function handleCategoryChangeInModal(category) {
+    const sec = document.getElementById('card-purchases-form-section');
+    if (!sec) return;
+    if (category === 'Cartão de Crédito') {
+      sec.style.display = 'flex';
+      renderModalPurchasesTable();
+    } else {
+      sec.style.display = 'none';
+    }
+  }
+
+  function renderModalPurchasesTable() {
+    const tbody = document.getElementById('modal-purchases-tbody');
+    const empty = document.getElementById('modal-purchases-empty');
+    const totalEl = document.getElementById('purch-calc-total');
+    const monthEl = document.getElementById('purch-calc-month');
+
+    if (!tbody) return;
+
+    let total = 0;
+    let month = 0;
+
+    if (!state.editingPurchases || state.editingPurchases.length === 0) {
+      tbody.innerHTML = '';
+      if (empty) empty.style.display = 'block';
+      if (totalEl) totalEl.textContent = formatMoney(0);
+      if (monthEl) monthEl.textContent = formatMoney(0);
+      return;
+    }
+
+    if (empty) empty.style.display = 'none';
+
+    const closingDayInput = document.getElementById('bill-closing-day');
+    const closingDay = closingDayInput ? Number(closingDayInput.value) : null;
+    const billId = document.getElementById('bill-id').value;
+    const bill = state.bills.find(item => item.id === billId);
+    const savedPurchaseIds = new Set(
+      bill && Array.isArray(bill.purchases) ? bill.purchases.map(purchase => purchase.id) : []
+    );
+
+    tbody.innerHTML = state.editingPurchases.map((p, index) => {
+      const pm = getPurchaseMetrics(p, closingDay);
+      total += pm.totalAmount;
+      month += pm.monthAmount;
+      const canPayInstallment = savedPurchaseIds.has(p.id) && !pm.isCompleted;
+
+      return `
+        <tr>
+          <td><strong>${escapeHTML(p.description)}</strong></td>
+          <td>${formatMoney(pm.totalAmount)}</td>
+          <td>${pm.installmentsCount}x</td>
+          <td style="color: #a78bfa; font-weight: 700;">${formatMoney(pm.installmentAmount)}</td>
+          <td>
+            <div class="purchase-installment-cell">
+              ${canPayInstallment ? `
+                <button type="button" class="btn-pay-modal-installment" data-purchase-id="${p.id}" title="Quitar mais uma parcela agora" aria-label="Quitar mais uma parcela de ${escapeHTML(p.description)}">
+                  <i class="fa-solid fa-circle-check"></i>
+                </button>
+              ` : ''}
+              <span class="remaining-installments-badge ${pm.isCompleted ? 'completed' : ''}">
+                ${pm.isCompleted ? 'Quitada' : `Faltam ${pm.remainingInstallments}x`}
+              </span>
+            </div>
+          </td>
+          <td>
+            <button type="button" class="btn-delete-purchase btn-remove-modal-purchase" data-index="${index}" title="Remover compra">
+              <i class="fa-solid fa-trash-can"></i>
+            </button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    if (totalEl) totalEl.textContent = formatMoney(total);
+    if (monthEl) monthEl.textContent = formatMoney(month);
+
+    tbody.querySelectorAll('.btn-remove-modal-purchase').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.dataset.index);
+        state.editingPurchases.splice(idx, 1);
+        renderModalPurchasesTable();
+      });
+    });
+
+    tbody.querySelectorAll('.btn-pay-modal-installment').forEach(btn => {
+      btn.addEventListener('click', () => {
+        payModalPurchaseInstallment(btn.dataset.purchaseId);
+      });
+    });
+  }
+
+  function payModalPurchaseInstallment(purchaseId) {
+    const billId = document.getElementById('bill-id').value;
+    const bill = state.bills.find(item => item.id === billId);
+    const savedPurchase = bill && Array.isArray(bill.purchases)
+      ? bill.purchases.find(purchase => purchase.id === purchaseId)
+      : null;
+    const editingPurchase = state.editingPurchases.find(purchase => purchase.id === purchaseId);
+
+    if (!bill || !savedPurchase || !editingPurchase) return;
+
+    const dueDateBeforePayment = bill.dueDate;
+    paySingleInstallment(bill.id, savedPurchase.id);
+    Object.assign(editingPurchase, savedPurchase);
+
+    const dueDateInput = document.getElementById('bill-due-date');
+    if (dueDateInput && bill.dueDate !== dueDateBeforePayment) {
+      dueDateInput.value = bill.dueDate;
+    }
+
+    renderModalPurchasesTable();
+  }
+
+  function addModalPurchaseRow() {
+    const descInput = document.getElementById('new-purch-desc');
+    const amountInput = document.getElementById('new-purch-amount');
+    const instSelect = document.getElementById('new-purch-installments');
+    const paidInput = document.getElementById('new-purch-paid-count');
+    const paidDateInput = document.getElementById('new-purch-last-paid-date');
+
+    if (!descInput || !amountInput) return;
+
+    const desc = descInput.value.trim();
+    const amount = parseFloat(amountInput.value);
+    const installments = parseInt(instSelect.value) || 1;
+    const paidCount = Number(paidInput.value) || 0;
+    const paidDate = paidDateInput.value;
+
+    if (!desc || isNaN(amount) || amount <= 0) {
+      showToast('Informe o nome da loja/compra e um valor válido.', 'warning');
+      return;
+    }
+    if (!Number.isInteger(paidCount) || paidCount < 0 || paidCount > installments) {
+      showToast(`Informe uma quantidade de parcelas pagas entre 0 e ${installments}.`, 'warning');
+      return;
+    }
+    if (paidCount > 0 && (!paidDate || paidDate > getTodayDateISO())) {
+      showToast('Informe uma data válida da última parcela paga.', 'warning');
+      return;
+    }
+
+    state.editingPurchases.push({
+      id: generateId(),
+      description: desc,
+      totalAmount: amount,
+      installmentsCount: installments,
+      paidInstallments: paidCount,
+      lastInstallmentPaidDate: paidCount > 0 ? paidDate : '',
+      installmentAmount: amount / installments,
+      purchaseDate: getTodayDateISO(),
+      createdAt: new Date().toISOString()
+    });
+
+    descInput.value = '';
+    amountInput.value = '';
+    paidInput.value = '0';
+    paidDateInput.value = '';
+    descInput.focus();
+
+    renderModalPurchasesTable();
+
+    // Se o valor total da dívida estiver em branco ou 0, preenche automaticamente
+    const billAmountInput = document.getElementById('bill-amount');
+    const sum = state.editingPurchases.reduce((acc, p) => acc + (Number(p.totalAmount) || 0), 0);
+    if (!billAmountInput.value || parseFloat(billAmountInput.value) <= 0) {
+      billAmountInput.value = sum.toFixed(2);
+    }
+  }
+
+  // ========================================================================
+  // MODAL DEDICADO DE COMPRAS E PARCELAS DO CARTÃO ("AO ABRIR ELA")
+  // ========================================================================
+  function openCardPurchasesModal(billId) {
+    const bill = state.bills.find(b => b.id === billId);
+    if (!bill) return;
+
+    state.activeBillForPurchases = bill;
+    if (!Array.isArray(bill.purchases)) bill.purchases = [];
+
+    renderCardPurchasesModal();
+    openModal(document.getElementById('card-purchases-modal'));
+    setTimeout(() => {
+      const descInput = document.getElementById('cpm-desc');
+      if (descInput) descInput.focus();
+    }, 100);
+  }
+
+  function renderCardPurchasesModal() {
+    const bill = state.activeBillForPurchases;
+    if (!bill) return;
+
+    const cm = getCreditCardMetrics(bill);
+
+    document.getElementById('cpm-card-title').textContent = `Compras & Parcelas: ${bill.title}`;
+    document.getElementById('cpm-card-subtitle').textContent = `Vencimento da fatura: ${formatDateBR(bill.dueDate)} • Total acumulado em compras: ${formatMoney(cm.purchasesTotal)}`;
+
+    document.getElementById('cpm-stat-month').textContent = formatMoney(cm.monthAmount);
+    document.getElementById('cpm-stat-next-month').textContent = cm.hasPurchases ? formatMoney(cm.nextMonthAmount) : '—';
+    document.getElementById('cpm-stat-total').textContent = formatMoney(cm.purchasesTotal);
+    document.getElementById('cpm-stat-paid').textContent = formatMoney(cm.paidTotal);
+    document.getElementById('cpm-stat-remaining').textContent = formatMoney(cm.remainingTotal);
+    document.getElementById('cpm-stat-count').textContent = `${cm.purchasesCount} compra(s) cadastrada(s)`;
+    document.getElementById('cpm-stat-progress').textContent = `${cm.percentPaid}% liquidado`;
+    document.getElementById('cpm-list-count').textContent = cm.purchasesCount;
+    document.getElementById('cpm-footer-month-amount').textContent = formatMoney(cm.monthAmount);
+
+    const container = document.getElementById('cpm-purchases-container');
+    const emptyState = document.getElementById('cpm-empty-state');
+
+    if (cm.purchases.length === 0) {
+      container.innerHTML = '';
+      emptyState.style.display = 'flex';
+      return;
+    }
+
+    emptyState.style.display = 'none';
+
+    container.innerHTML = cm.purchases.map(p => {
+      const pm = p.metrics;
+      return `
+        <div class="cpm-purchase-card ${pm.isCompleted ? 'completed' : ''}" data-purchase-id="${p.id}">
+          <div class="cpm-card-top-row">
+            <div class="cpm-store-info">
+              <div class="cpm-store-avatar">
+                <i class="fa-solid fa-bag-shopping"></i>
+              </div>
+              <div class="cpm-store-text">
+                <span class="cpm-store-name">${escapeHTML(p.description)}</span>
+                <span class="cpm-store-meta">
+                  Valor total da compra: <strong>${formatMoney(pm.totalAmount)}</strong> em <strong>${pm.installmentsCount}x de ${formatMoney(pm.installmentAmount)}</strong>
+                </span>
+              </div>
+            </div>
+
+            <div class="cpm-amounts-badge-box">
+              <div class="cpm-month-due-info">
+                <span class="month-label">${pm.isCompleted ? 'Status' : pm.monthAmount > 0 ? 'Neste Mês' : 'Próxima Fatura'}</span>
+                <span class="month-val">${pm.isCompleted ? 'Quitado' : formatMoney(pm.installmentAmount)}</span>
+              </div>
+              <span class="remaining-installments-badge ${pm.isCompleted ? 'completed' : ''}">
+                ${pm.isCompleted ? '✓ Totalmente Quitado' : `⏳ Faltam ${pm.remainingInstallments} de ${pm.installmentsCount} parcelas`}
+              </span>
+            </div>
+          </div>
+
+          <!-- Barra de Progresso de Parcelas -->
+          <div class="cpm-installment-progress-box">
+            <div class="cpm-progress-labels">
+              <span>Parcelas: <strong>${pm.paidInstallments} de ${pm.installmentsCount} pagas</strong> (${formatMoney(pm.paidAmount)})</span>
+              <span class="remaining-text ${pm.isCompleted ? 'done' : ''}">
+                ${pm.isCompleted ? 'Quitada' : `Falta: ${formatMoney(pm.remainingAmount)}`}
+              </span>
+            </div>
+            <div class="cpm-progress-track">
+              <div class="cpm-progress-fill" style="width: ${pm.percentPaid}%;"></div>
+            </div>
+          </div>
+
+          <!-- Ações da Compra Individual -->
+          <div class="cpm-card-actions">
+            <div class="actions-left">
+              ${pm.isCompleted ? `
+                <span style="font-size: 0.75rem; color: var(--emerald); font-weight: 700;">
+                  <i class="fa-solid fa-circle-check"></i> Todas as ${pm.installmentsCount} parcelas foram quitadas!
+                </span>
+              ` : `
+                <button type="button" class="btn-pay-single-installment" data-bill-id="${bill.id}" data-purchase-id="${p.id}" title="Registrar quitação de 1 parcela deste item">
+                  <i class="fa-solid fa-circle-check"></i> Baixar 1 Parcela (${formatMoney(pm.installmentAmount)})
+                </button>
+              `}
+            </div>
+            <button type="button" class="btn-delete-purchase btn-delete-cpm-row" data-bill-id="${bill.id}" data-purchase-id="${p.id}" title="Excluir esta compra">
+              <i class="fa-solid fa-trash-can"></i>
+            </button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    container.querySelectorAll('.btn-pay-single-installment').forEach(btn => {
+      btn.addEventListener('click', () => {
+        paySingleInstallment(btn.dataset.billId, btn.dataset.purchaseId);
+      });
+    });
+
+    container.querySelectorAll('.btn-delete-cpm-row').forEach(btn => {
+      btn.addEventListener('click', () => {
+        deletePurchaseFromCard(btn.dataset.billId, btn.dataset.purchaseId);
+      });
+    });
+  }
+
+  function handleCpmAddPurchase(e) {
+    e.preventDefault();
+    const bill = state.activeBillForPurchases;
+    if (!bill) return;
+
+    const descInput = document.getElementById('cpm-desc');
+    const amountInput = document.getElementById('cpm-amount');
+    const instSelect = document.getElementById('cpm-installments');
+    const paidInput = document.getElementById('cpm-paid-count');
+    const paidDateInput = document.getElementById('cpm-last-paid-date');
+
+    const desc = descInput.value.trim();
+    const amount = parseFloat(amountInput.value);
+    const installments = parseInt(instSelect.value) || 1;
+    const paidCount = Number(paidInput.value) || 0;
+
+    if (!desc || isNaN(amount) || amount <= 0) {
+      showToast('Preencha a descrição e o valor da compra corretamente.', 'warning');
+      return;
+    }
+    if (!Number.isInteger(paidCount) || paidCount < 0 || paidCount > installments) {
+      showToast(`Informe uma quantidade de parcelas pagas entre 0 e ${installments}.`, 'warning');
+      return;
+    }
+    if (paidCount > 0 && (!paidDateInput.value || paidDateInput.value > getTodayDateISO())) {
+      showToast('Informe uma data válida da última parcela paga.', 'warning');
+      return;
+    }
+
+    if (!Array.isArray(bill.purchases)) bill.purchases = [];
+
+    const newPurch = {
+      id: generateId(),
+      description: desc,
+      totalAmount: amount,
+      installmentsCount: installments,
+      paidInstallments: paidCount,
+      lastInstallmentPaidDate: paidCount > 0 ? paidDateInput.value : '',
+      installmentAmount: amount / installments,
+      purchaseDate: getTodayDateISO(),
+      createdAt: new Date().toISOString()
+    };
+
+    bill.purchases.push(newPurch);
+
+    // Atualiza o valor total da dívida se o total das compras for superior ao cadastrado
+    const cm = getCreditCardMetrics(bill);
+    if (cm.purchasesTotal > (Number(bill.totalAmount) || 0)) {
+      bill.totalAmount = cm.purchasesTotal;
+    }
+
+    saveToLocalStorage();
+    renderAll();
+    renderCardPurchasesModal();
+
+    descInput.value = '';
+    amountInput.value = '';
+    paidInput.value = '0';
+    paidDateInput.value = '';
+    descInput.focus();
+
+    showToast(`Compra "${desc}" de ${formatMoney(amount)} em ${installments}x adicionada com sucesso!`, 'success');
+  }
+
+  function paySingleInstallment(billId, purchaseId) {
+    const bill = state.bills.find(b => b.id === billId);
+    if (!bill || !Array.isArray(bill.purchases)) return;
+
+    const purchase = bill.purchases.find(p => p.id === purchaseId);
+    if (!purchase) return;
+
+    const pm = getPurchaseMetrics(purchase, bill.closingDay);
+    if (pm.isCompleted) {
+      showToast('Todas as parcelas desta compra já foram quitadas.', 'info');
+      return;
+    }
+
+    const invoiceAmountBefore = getCreditCardMetrics(bill).monthAmount;
+    purchase.paidInstallments = (parseInt(purchase.paidInstallments) || 0) + 1;
+    const paymentAmount = pm.installmentAmount;
+    const paymentDate = getTodayDateISO();
+    purchase.lastInstallmentPaidDate = paymentDate;
+    purchase.lastInstallmentPaidInvoiceMonth = paymentDate.slice(0, 7);
+    const paymentId = generateId();
+
+    if (!Array.isArray(bill.payments)) bill.payments = [];
+    bill.payments.push({
+      id: paymentId,
+      amount: paymentAmount,
+      date: paymentDate,
+      method: 'Cartão de Crédito',
+      note: `Parcela quitada: ${purchase.description} (${purchase.paidInstallments}/${purchase.installmentsCount})`,
+      createdAt: new Date().toISOString()
+    });
+
+    state.historyRecords.unshift({
+      id: paymentId,
+      type: 'debt',
+      billId: bill.id,
+      title: `${bill.title} - ${purchase.description}`,
+      amount: paymentAmount,
+      paidDate: paymentDate,
+      method: 'Cartão de Crédito',
+      notes: `Parcela ${purchase.paidInstallments}/${purchase.installmentsCount} liquidada`,
+      createdAt: new Date().toISOString()
+    });
+
+    const invoiceAmountAfter = getCreditCardMetrics(bill).monthAmount;
+    const dueDateAdvanced = invoiceAmountBefore > 0 &&
+      invoiceAmountAfter <= 0.009 &&
+      completeCreditCardInvoice(bill, paymentDate);
+
+    saveToLocalStorage();
+    renderAll();
+    renderCardPurchasesModal();
+
+    const newPm = getPurchaseMetrics(purchase, bill.closingDay);
+    const nextDueDateMessage = dueDateAdvanced ? ` Próximo vencimento: ${formatDateBR(bill.dueDate)}.` : '';
+    if (newPm.isCompleted) {
+      showToast(`Parabéns! A compra "${purchase.description}" foi 100% quitada! 🎉${nextDueDateMessage}`, 'success');
+    } else {
+      showToast(`1 parcela de "${purchase.description}" (${formatMoney(paymentAmount)}) baixada! Faltam ${newPm.remainingInstallments} parcelas.${nextDueDateMessage}`, 'success');
+    }
+  }
+
+  function deletePurchaseFromCard(billId, purchaseId) {
+    const bill = state.bills.find(b => b.id === billId);
+    if (!bill || !Array.isArray(bill.purchases)) return;
+
+    const purchase = bill.purchases.find(p => p.id === purchaseId);
+    if (!purchase) return;
+
+    openConfirmModal({
+      title: 'Excluir Compra?',
+      subtitle: 'A compra e suas parcelas serão removidas deste cartão.',
+      message: `Deseja remover a compra <strong>"${escapeHTML(purchase.description)}"</strong> no valor de <strong>${formatMoney(purchase.totalAmount)}</strong>?`,
+      onConfirm: () => {
+        bill.purchases = bill.purchases.filter(p => p.id !== purchaseId);
+        saveToLocalStorage();
+        renderAll();
+        renderCardPurchasesModal();
+        showToast(`Compra "${purchase.description}" removida do cartão.`, 'info');
+      }
+    });
+  }
+
   // MODAL: Dívidas
   function openCreateBillModal() {
     const form = document.getElementById('bill-form');
     form.reset();
     document.getElementById('bill-id').value = '';
+    document.getElementById('bill-closing-day-error').textContent = '';
     document.getElementById('bill-modal-title').textContent = 'Lançar Nova Dívida';
     document.getElementById('bill-modal-subtitle').textContent = 'Cadastre a dívida para abater os valores pagos conforme quitar';
     document.getElementById('bill-initial-paid').closest('.form-group').style.display = 'flex';
+
+    state.editingPurchases = [];
+    const catSelect = document.getElementById('bill-category');
+    catSelect.value = 'Cartão de Crédito';
+    handleCategoryChangeInModal('Cartão de Crédito');
 
     // 15 dias de vencimento padrão
     const defaultDate = new Date();
@@ -880,9 +1592,14 @@
     document.getElementById('bill-name').value = bill.title;
     document.getElementById('bill-amount').value = bill.totalAmount;
     document.getElementById('bill-due-date').value = bill.dueDate || '';
+    document.getElementById('bill-closing-day').value = bill.closingDay || '';
+    document.getElementById('bill-closing-day-error').textContent = '';
     document.getElementById('bill-category').value = bill.category || 'Outros';
     document.getElementById('bill-notes').value = bill.notes || '';
     document.getElementById('bill-initial-paid').closest('.form-group').style.display = 'none';
+
+    state.editingPurchases = Array.isArray(bill.purchases) ? JSON.parse(JSON.stringify(bill.purchases)) : [];
+    handleCategoryChangeInModal(bill.category || 'Outros');
 
     openModal(document.getElementById('bill-modal'));
     setTimeout(() => document.getElementById('bill-name').focus(), 100);
@@ -891,15 +1608,29 @@
   function handleBillFormSubmit(e) {
     e.preventDefault();
     const title = document.getElementById('bill-name').value.trim();
-    const totalAmount = parseFloat(document.getElementById('bill-amount').value);
+    let totalAmount = parseFloat(document.getElementById('bill-amount').value);
     const dueDate = document.getElementById('bill-due-date').value;
     const category = document.getElementById('bill-category').value;
+    const closingDay = Number(document.getElementById('bill-closing-day').value);
     const notes = document.getElementById('bill-notes').value.trim();
     const initialPaid = parseFloat(document.getElementById('bill-initial-paid').value) || 0;
     const billId = document.getElementById('bill-id').value;
 
+    // Se for Cartão de Crédito com compras mas sem valor total digitado, calcula automaticamente da soma das compras
+    if (category === 'Cartão de Crédito' && (isNaN(totalAmount) || totalAmount <= 0) && state.editingPurchases.length > 0) {
+      totalAmount = state.editingPurchases.reduce((acc, p) => acc + (Number(p.totalAmount) || 0), 0);
+      document.getElementById('bill-amount').value = totalAmount.toFixed(2);
+    }
+
     if (!title || isNaN(totalAmount) || totalAmount <= 0 || !dueDate) {
       showToast('Preencha os campos obrigatórios corretamente.', 'warning');
+      return;
+    }
+    if (category === 'Cartão de Crédito' &&
+      (!Number.isInteger(closingDay) || closingDay < 1 || closingDay > 31)) {
+      const error = 'Informe um dia de fechamento da fatura entre 1 e 31.';
+      document.getElementById('bill-closing-day-error').textContent = error;
+      showToast(error, 'warning');
       return;
     }
 
@@ -911,6 +1642,12 @@
         state.bills[billIndex].dueDate = dueDate;
         state.bills[billIndex].category = category;
         state.bills[billIndex].notes = notes;
+        if (category === 'Cartão de Crédito') {
+          state.bills[billIndex].purchases = state.editingPurchases;
+          state.bills[billIndex].closingDay = closingDay;
+        } else {
+          delete state.bills[billIndex].closingDay;
+        }
         saveToLocalStorage();
         renderAll();
         closeModal(document.getElementById('bill-modal'));
@@ -923,8 +1660,10 @@
         totalAmount,
         dueDate,
         category,
+        closingDay: category === 'Cartão de Crédito' ? closingDay : null,
         notes,
         createdAt: new Date().toISOString(),
+        purchases: category === 'Cartão de Crédito' ? state.editingPurchases : [],
         payments: []
       };
 
@@ -987,6 +1726,24 @@
     document.getElementById('pay-amount-error').textContent = '';
     document.getElementById('pay-date-error').textContent = '';
 
+    // Botão de Fatura Deste Mês e Checkbox de avançar parcelas (para Cartão de Crédito)
+    const payMonthBtn = document.getElementById('pay-fill-month-btn');
+    const payAdvanceBox = document.getElementById('pay-advance-installments-box');
+
+    if (m.cardMetrics && m.cardMetrics.hasPurchases && m.cardMetrics.monthAmount > 0) {
+      if (payMonthBtn) {
+        payMonthBtn.style.display = 'inline-flex';
+        document.getElementById('pay-quick-month-label').textContent = formatMoney(m.cardMetrics.monthAmount);
+      }
+      if (payAdvanceBox) {
+        payAdvanceBox.style.display = 'block';
+        document.getElementById('pay-advance-installments').checked = true;
+      }
+    } else {
+      if (payMonthBtn) payMonthBtn.style.display = 'none';
+      if (payAdvanceBox) payAdvanceBox.style.display = 'none';
+    }
+
     openModal(document.getElementById('payment-modal'));
     setTimeout(() => document.getElementById('pay-amount').focus(), 100);
   }
@@ -1017,6 +1774,17 @@
       return;
     }
 
+    const advanceEl = document.getElementById('pay-advance-installments');
+    const advanceInstallments = advanceEl ? advanceEl.checked : false;
+    const currentMonth = getTodayDateISO().slice(0, 7);
+    const cardInvoiceAmount = bill.category === 'Cartão de Crédito' &&
+      m.cardMetrics.hasPurchases ? m.cardMetrics.monthAmount : 0;
+    const isCardInvoicePayment = advanceInstallments &&
+      cardInvoiceAmount > 0 &&
+      date.slice(0, 7) === currentMonth;
+    const paidFullCardInvoice = isCardInvoicePayment &&
+      amount + 0.001 >= cardInvoiceAmount;
+
     if (!Array.isArray(bill.payments)) bill.payments = [];
 
     const paymentId = generateId();
@@ -1028,8 +1796,11 @@
       note: note,
       createdAt: new Date().toISOString()
     };
+    if (isCardInvoicePayment) newPayment.invoiceMonth = currentMonth;
 
     bill.payments.push(newPayment);
+
+    const dueDateAdvanced = paidFullCardInvoice && completeCreditCardInvoice(bill, date);
 
     // Salva também no Histórico Geral de Pagamentos
     state.historyRecords.unshift({
@@ -1050,9 +1821,11 @@
 
     const updatedM = getBillMetrics(bill);
     if (updatedM.isPaid) {
-      showToast(`Parabéns! "${bill.title}" foi 100% quitada! 🎉`, 'success');
+      const nextDueDateMessage = dueDateAdvanced ? ` Próximo vencimento: ${formatDateBR(bill.dueDate)}.` : '';
+      showToast(`Parabéns! "${bill.title}" foi 100% quitada! 🎉${nextDueDateMessage}`, 'success');
     } else {
-      showToast(`Abatimento de ${formatMoney(amount)} em ${formatDateBR(date)} registrado! Restante: ${formatMoney(updatedM.remainingAmount)}`, 'success');
+      const nextDueDateMessage = dueDateAdvanced ? ` Próximo vencimento: ${formatDateBR(bill.dueDate)}.` : '';
+      showToast(`Abatimento de ${formatMoney(amount)} em ${formatDateBR(date)} registrado! Restante: ${formatMoney(updatedM.remainingAmount)}${nextDueDateMessage}`, 'success');
     }
   }
 
@@ -1439,6 +2212,28 @@
           'Anotações / Comprovante': r.notes || ''
         }));
 
+        // Aba 5: Compras de Cartão de Crédito e Parcelas Faltantes
+        const cardPurchasesData = [];
+        state.bills.forEach(b => {
+          if (b.category === 'Cartão de Crédito' && Array.isArray(b.purchases)) {
+            b.purchases.forEach(p => {
+              const pm = getPurchaseMetrics(p, b.closingDay);
+              cardPurchasesData.push({
+                'Cartão': b.title,
+                'Loja / Compra': p.description,
+                'Valor Total da Compra (R$)': pm.totalAmount,
+                'Plano (Parcelas)': `${pm.installmentsCount}x`,
+                'Parcelas Pagas': pm.paidInstallments,
+                'Parcelas Faltantes': pm.remainingInstallments,
+                'Parcela / Mês (R$)': pm.installmentAmount,
+                'A Pagar Neste Mês (R$)': pm.monthAmount,
+                'Saldo Restante Futuro (R$)': pm.remainingAmount,
+                'Situação': pm.isCompleted ? 'Quitada' : 'Em andamento'
+              });
+            });
+          }
+        });
+
         // Adiciona as planilhas ao Workbook
         const wsDebts = XLSX.utils.json_to_sheet(debtsData.length ? debtsData : [{ 'Aviso': 'Nenhuma dívida cadastrada' }]);
         const wsPayments = XLSX.utils.json_to_sheet(paymentRows.length ? paymentRows : [{ 'Aviso': 'Nenhum pagamento registrado' }]);
@@ -1456,6 +2251,14 @@
         XLSX.utils.book_append_sheet(wb, wsPayments, 'Parcelas Pagas (Datas)');
         XLSX.utils.book_append_sheet(wb, wsFixed, 'Contas Fixas');
         XLSX.utils.book_append_sheet(wb, wsHistory, 'Histórico Geral');
+
+        if (cardPurchasesData.length > 0) {
+          const wsCardPurchases = XLSX.utils.json_to_sheet(cardPurchasesData);
+          wsCardPurchases['!cols'] = [
+            { wch: 25 }, { wch: 25 }, { wch: 20 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 18 }, { wch: 20 }, { wch: 22 }, { wch: 15 }
+          ];
+          XLSX.utils.book_append_sheet(wb, wsCardPurchases, 'Compras Cartão (Parcelas)');
+        }
 
         // Dispara download do arquivo .xlsx
         const fileName = `ContasFlow_Planilha_${getTodayDateISO()}.xlsx`;
@@ -1510,6 +2313,18 @@
     csvContent += 'Tipo;Conta / Dívida;Data do Pagamento;Valor Quitado (R$);Forma de Pagamento;Anotações\n';
     state.historyRecords.forEach(r => {
       csvContent += `"${r.type === 'fixed' ? 'Conta Fixa' : 'Abatimento'}";"${r.title}";"${formatDateBR(r.paidDate)}";"${Number(r.amount).toFixed(2)}";"${r.method || ''}";"${r.notes || ''}"\n`;
+    });
+
+    // 5. COMPRAS DE CARTÃO DE CRÉDITO & PARCELAS FALTANTES
+    csvContent += '\n--- COMPRAS DE CARTÃO DE CRÉDITO & PARCELAS FALTANTES ---\n';
+    csvContent += 'Cartão;Loja / Compra;Valor Total (R$);Plano;Parcelas Pagas;Parcelas Faltantes;Parcela / Mês (R$);A Pagar Este Mês (R$);Saldo Restante (R$);Situação\n';
+    state.bills.forEach(b => {
+      if (b.category === 'Cartão de Crédito' && Array.isArray(b.purchases)) {
+        b.purchases.forEach(p => {
+          const pm = getPurchaseMetrics(p, b.closingDay);
+          csvContent += `"${b.title}";"${p.description}";"${pm.totalAmount.toFixed(2)}";"${pm.installmentsCount}x";"${pm.paidInstallments}";"${pm.remainingInstallments}";"${pm.installmentAmount.toFixed(2)}";"${pm.monthAmount.toFixed(2)}";"${pm.remainingAmount.toFixed(2)}";"${pm.isCompleted ? 'Quitada' : 'Em andamento'}"\n`;
+        });
+      }
     });
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -1688,20 +2503,31 @@
         id: generateId(),
         title: 'Fatura Cartão Nubank',
         category: 'Cartão de Crédito',
-        totalAmount: 1450.00,
+        totalAmount: 1000.00,
         dueDate: plusDays(5),
-        notes: 'Compras do mês',
+        notes: 'Cartão com compras parceladas em diferentes lojas',
         createdAt: new Date().toISOString(),
-        payments: [
+        purchases: [
           {
             id: generateId(),
-            amount: 450.00,
-            date: minusDays(2),
-            method: 'Pix',
-            note: 'Pagamento parcial',
+            description: 'Loja A - Magazine Luiza',
+            totalAmount: 500.00,
+            installmentsCount: 2,
+            paidInstallments: 0,
+            installmentAmount: 250.00,
+            createdAt: new Date().toISOString()
+          },
+          {
+            id: generateId(),
+            description: 'Loja B - Zara Roupas',
+            totalAmount: 500.00,
+            installmentsCount: 5,
+            paidInstallments: 0,
+            installmentAmount: 100.00,
             createdAt: new Date().toISOString()
           }
-        ]
+        ],
+        payments: []
       }
     ];
 
@@ -1873,6 +2699,67 @@
     document.getElementById('payment-form').addEventListener('submit', handlePaymentFormSubmit);
     document.getElementById('fixed-form').addEventListener('submit', handleFixedFormSubmit);
     document.getElementById('pay-fixed-form').addEventListener('submit', handlePayFixedFormSubmit);
+
+    // Eventos de Cartão de Crédito (Compras & Parcelas)
+    const billCatSelect = document.getElementById('bill-category');
+    if (billCatSelect) {
+      billCatSelect.addEventListener('change', (e) => handleCategoryChangeInModal(e.target.value));
+    }
+
+    const billClosingDayInput = document.getElementById('bill-closing-day');
+    if (billClosingDayInput) {
+      billClosingDayInput.addEventListener('input', () => {
+        document.getElementById('bill-closing-day-error').textContent = '';
+        renderModalPurchasesTable();
+      });
+    }
+
+    const addPurchRowBtn = document.getElementById('btn-add-purchase-row');
+    if (addPurchRowBtn) {
+      addPurchRowBtn.addEventListener('click', addModalPurchaseRow);
+    }
+
+    const syncBillAmountBtn = document.getElementById('btn-sync-bill-amount');
+    if (syncBillAmountBtn) {
+      syncBillAmountBtn.addEventListener('click', () => {
+        const sum = state.editingPurchases.reduce((acc, p) => acc + (Number(p.totalAmount) || 0), 0);
+        if (sum > 0) {
+          document.getElementById('bill-amount').value = sum.toFixed(2);
+          showToast(`Valor total da dívida sincronizado para ${formatMoney(sum)}!`, 'info');
+        }
+      });
+    }
+
+    const cpmForm = document.getElementById('cpm-add-purchase-form');
+    if (cpmForm) {
+      cpmForm.addEventListener('submit', handleCpmAddPurchase);
+    }
+
+    const payMonthBtn = document.getElementById('pay-fill-month-btn');
+    if (payMonthBtn) {
+      payMonthBtn.addEventListener('click', () => {
+        if (!state.activeBillForPayment) return;
+        const m = getBillMetrics(state.activeBillForPayment);
+        if (m.cardMetrics && m.cardMetrics.monthAmount > 0) {
+          document.getElementById('pay-amount').value = m.cardMetrics.monthAmount.toFixed(2);
+        }
+      });
+    }
+
+    const cpmPayMonthBtn = document.getElementById('cpm-pay-month-btn');
+    if (cpmPayMonthBtn) {
+      cpmPayMonthBtn.addEventListener('click', () => {
+        if (state.activeBillForPurchases) {
+          const bId = state.activeBillForPurchases.id;
+          const cm = getCreditCardMetrics(state.activeBillForPurchases);
+          closeModal(document.getElementById('card-purchases-modal'));
+          openPaymentModal(bId);
+          if (cm.monthAmount > 0) {
+            document.getElementById('pay-amount').value = cm.monthAmount.toFixed(2);
+          }
+        }
+      });
+    }
 
     // Checkbox de próximo ciclo
     document.getElementById('pay-fixed-generate-next').addEventListener('change', (e) => {

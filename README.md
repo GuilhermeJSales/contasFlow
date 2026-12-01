@@ -43,7 +43,37 @@ Um sistema web completo, moderno, visualmente elegante e fácil de usar, desenvo
   - Aba 4: *Histórico Geral* (Extrato consolidado de todas as quitações realizadas).
 - Também disponível exportação em **CSV padrão Excel (com separador `;` e codificação UTF-8)** no menu de Backup.
 
-### 5. 🎨 Design Moderno & Paleta Vibrante de Cores
+### 5. 🛍️ Gestão Inteligente de Cartão de Crédito (Compras Parceladas, Fatura do Mês & Parcelas Faltantes)
+- **Detalhamento por Loja / Compra**:
+  - Quando a dívida for da categoria **Cartão de Crédito**, você pode cadastrar e gerenciar cada compra individualmente (ex: *Magazine Luiza: R$ 500,00 em 2x* e *Zara: R$ 500,00 em 5x*).
+- **Fatura do Mês Atual (A Pagar)**:
+  - O sistema calcula automaticamente a soma das parcelas do mês e não cobra novamente uma compra cuja última parcela foi paga no mês corrente.
+  - Pagamentos parciais ficam abatidos da fatura; ao quitá-la por completo, o vencimento avança um mês mantendo o dia (por exemplo, dia 7 para dia 7).
+- **Próxima Fatura (Estimativa)**:
+  - O cartão também mostra a próxima fatura estimada, somando a próxima parcela de cada compra que continuará ativa depois da fatura atual.
+- **Vencimento e Fechamento**:
+  - O cadastro do cartão exige a data de vencimento e o dia de fechamento da fatura.
+  - Uma parcela paga antes do fechamento continua compondo a fatura atual; uma paga no dia do fechamento ou depois não é cobrada novamente neste ciclo.
+  - Compras adicionadas depois do fechamento ficam para a próxima fatura, em vez de entrar na fatura que já fechou.
+- **Cadastro de Compras já Pagas**:
+  - Ao informar parcelas já pagas, indique também a data da última parcela quitada para o sistema aplicar a regra de fechamento.
+- **Total Acumulado & O que Compõe esse Total**:
+  - Mostra com clareza o montante total de todas as compras futuras (R$ 1.000,00) e o extrato completo de onde veio cada centavo.
+- **Quantas Parcelas Faltam**:
+  - Cada loja exibe uma badge destacada e barra de progresso:
+    - *Magazine Luiza*: Parcela 1/2 • **Faltam 2 parcelas (R$ 500,00)**
+    - *Zara*: Parcela 1/5 • **Faltam 5 parcelas (R$ 500,00)**
+- **Ao Abrir ou Cadastrar**:
+  - No cadastro da dívida: formulário dinâmico para ir inserindo as compras e sincronizar o valor total.
+  - No card da dívida: dropdown interativo `[ 🛍️ Ver compras e parcelas faltantes ▼ ]` e botão `[ 🛍️ Compras ]` para abrir o gerenciador completo.
+  - No modal de edição, use o ícone de confirmação ao lado das parcelas restantes para quitar uma parcela individual.
+- **Quitação Flexível**:
+  - Permite dar baixa individual de 1 parcela de qualquer compra (`[ ✅ Baixar 1 Parcela ]`).
+  - Ou pagar a fatura do mês no modal de pagamento, avançando automaticamente 1 parcela em todas as compras ativas do cartão.
+- **Exportação Excel**:
+  - Inclui a nova aba **"Compras Cartão (Parcelas)"** com o extrato completo por loja, plano de parcelamento e valores restantes.
+
+### 6. 🎨 Design Moderno & Paleta Vibrante de Cores
 - **Verde Esmeralda**: Contas quitadas e pagamentos concluídos.
 - **Âmbar / Laranja**: Contas com pagamento parcial em andamento.
 - **Azul Safira**: Contas pendentes a vencer.

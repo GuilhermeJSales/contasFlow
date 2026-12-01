@@ -1490,6 +1490,7 @@ button, .btn-primary, .btn-secondary, .btn-text, .btn-danger, .btn-icon {
   max-width: 540px;
   max-height: 90vh;
   overflow-y: auto;
+  overflow-x: hidden;
   box-shadow: var(--shadow-lg);
   transform: translateY(20px) scale(0.97);
   transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
@@ -1499,6 +1500,7 @@ button, .btn-primary, .btn-secondary, .btn-text, .btn-danger, .btn-icon {
 
 .modal-card.modal-lg { max-width: 680px; }
 .modal-card.modal-sm { max-width: 420px; }
+.modal-card.bill-modal-card { max-width: 900px; }
 
 .modal-overlay.active .modal-card {
   transform: translateY(0) scale(1);
@@ -2135,6 +2137,783 @@ textarea:focus {
 }
 
 /* ==========================================================================
+   SEÇÃO DE COMPRAS E PARCELAS DE CARTÃO DE CRÉDITO NO FORMULÁRIO DE DÍVIDA
+   ========================================================================== */
+.card-purchases-form-section {
+  background: rgba(139, 92, 246, 0.05);
+  border: 1px solid rgba(139, 92, 246, 0.25);
+  border-radius: var(--radius-md);
+  padding: 0.85rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  margin-top: 0.25rem;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-x: hidden;
+}
+
+.card-purchases-header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.purchases-header-title {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.92rem;
+  color: var(--text-main);
+}
+
+.purchases-header-hint {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.card-closing-day-group {
+  max-width: 280px;
+  margin-bottom: 0;
+}
+
+.add-purchase-inline-form {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 0.75rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-x: hidden;
+}
+
+.purchase-desc-group {
+  width: 100%;
+  margin-bottom: 0;
+}
+
+.purchase-desc-group label,
+.purchase-details-grid label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-subtle);
+  margin-bottom: 0.25rem;
+  display: block;
+}
+
+.purchase-details-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 0.9fr 0.9fr 1.2fr auto;
+  gap: 0.5rem;
+  align-items: flex-end;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.purchase-details-grid .form-group {
+  margin-bottom: 0;
+  min-width: 0;
+}
+
+.purchase-desc-group input,
+.purchase-details-grid input,
+.purchase-details-grid select {
+  padding: 0.4rem 0.55rem;
+  font-size: 0.8rem;
+  height: 36px;
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.purchase-desc-group .input-with-icon i,
+.purchase-details-grid .input-with-icon i {
+  font-size: 0.8rem;
+  left: 0.75rem;
+}
+
+.purchase-desc-group .input-with-icon input,
+.purchase-details-grid .input-with-icon input,
+.purchase-details-grid .input-with-icon select {
+  padding-left: 2rem;
+}
+
+.form-group-btn {
+  min-width: 0;
+}
+
+.form-group-btn button {
+  height: 36px;
+  padding: 0 0.85rem;
+  font-size: 0.78rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+
+/* Tabela Mini de Compras no Modal de Cadastro */
+.modal-purchases-table-wrap {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  max-height: 200px;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: auto;
+  box-sizing: border-box;
+  scrollbar-width: thin;
+}
+
+.purchases-mini-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+  text-align: left;
+}
+
+.purchases-mini-table th {
+  background: var(--bg-input);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  color: var(--text-subtle);
+  font-weight: 600;
+  border-bottom: 1px solid var(--border-color);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.purchases-mini-table td {
+  padding: 0.55rem 0.75rem;
+  border-bottom: 1px solid var(--border-color);
+  color: var(--text-main);
+  vertical-align: middle;
+}
+
+.purchase-installment-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+}
+
+.btn-pay-modal-installment {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  border-radius: var(--radius-sm);
+  background: rgba(16, 185, 129, 0.15);
+  color: var(--emerald);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.btn-pay-modal-installment:hover {
+  background: var(--emerald);
+  color: #fff;
+}
+
+.purchases-mini-table tr:last-child td {
+  border-bottom: none;
+}
+
+.purchases-empty-text {
+  padding: 1rem;
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--text-subtle);
+}
+
+.card-purchases-totals-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 0.75rem 1rem;
+  flex-wrap: wrap;
+}
+
+.total-col {
+  display: flex;
+  flex-direction: column;
+}
+
+.total-col .label {
+  font-size: 0.7rem;
+  color: var(--text-subtle);
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
+.total-col .val {
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.total-col.highlight-col .val {
+  font-size: 1.15rem;
+}
+
+/* ==========================================================================
+   ELEMENTOS DE CARTÃO DE CRÉDITO NO CARD DA DÍVIDA
+   ========================================================================== */
+.card-invoice-month-banner {
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.12), rgba(99, 102, 241, 0.08));
+  border: 1px solid rgba(139, 92, 246, 0.3);
+  border-radius: var(--radius-md);
+  padding: 0.75rem 0.95rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 0.65rem 0.75rem;
+}
+
+.invoice-month-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.invoice-next-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.invoice-month-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #a78bfa;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.invoice-next-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--blue);
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.invoice-month-val {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #c084fc;
+}
+
+.invoice-next-val {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--blue);
+}
+
+.invoice-month-badge {
+  grid-column: 1 / -1;
+  justify-self: start;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.25rem 0.6rem;
+  border-radius: var(--radius-full);
+  background: rgba(139, 92, 246, 0.2);
+  color: #e9d5ff;
+  border: 1px solid rgba(139, 92, 246, 0.4);
+  white-space: nowrap;
+}
+
+/* Dropdown de Compras dentro do Card */
+.card-purchases-dropdown {
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  transition: border-color var(--transition-fast);
+}
+
+.card-purchases-dropdown.expanded .dropdown-content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-top: 1px solid var(--border-color);
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.card-purchases-dropdown .dropdown-content {
+  display: none;
+}
+
+.card-purchase-item-row {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 0.6rem 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.purchase-row-left {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.purchase-row-store {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.purchase-row-plan {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.purchase-row-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.2rem;
+}
+
+.purchase-row-month-val {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #a78bfa;
+}
+
+.remaining-installments-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 0.15rem 0.45rem;
+  border-radius: var(--radius-sm);
+  background: rgba(245, 158, 11, 0.15);
+  color: var(--amber);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  white-space: nowrap;
+}
+
+.remaining-installments-badge.completed {
+  background: rgba(16, 185, 129, 0.15);
+  color: var(--emerald);
+  border-color: rgba(16, 185, 129, 0.3);
+}
+
+.card-purchases-drawer-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 0.4rem;
+}
+
+/* ==========================================================================
+   MODAL DEDICADO DE COMPRAS E PARCELAS DO CARTÃO (#card-purchases-modal)
+   ========================================================================== */
+.card-purchases-modal-body {
+  padding: 1.25rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.cpm-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0.75rem;
+}
+
+.cpm-stat-box {
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 0.95rem 1.1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.cpm-stat-box.current-month-box {
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.15), rgba(99, 102, 241, 0.08));
+  border-color: rgba(139, 92, 246, 0.4);
+}
+
+.cpm-stat-box .stat-box-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.05);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
+  color: var(--text-muted);
+}
+
+.current-month-box .stat-box-icon {
+  background: rgba(139, 92, 246, 0.2);
+  color: #a78bfa;
+}
+
+.stat-box-content {
+  display: flex;
+  flex-direction: column;
+}
+
+.box-label {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  color: var(--text-subtle);
+  font-weight: 600;
+}
+
+.box-val {
+  font-size: 1.2rem;
+  font-weight: 800;
+}
+
+.box-hint {
+  font-size: 0.7rem;
+  color: var(--text-subtle);
+}
+
+/* Bloco de Inserção dentro do Modal */
+.cpm-add-section {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 0.95rem 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.cpm-section-title {
+  font-size: 0.9rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.cpm-add-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.cpm-desc-group {
+  width: 100%;
+  margin-bottom: 0;
+}
+
+.cpm-desc-group label,
+.cpm-details-grid label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-subtle);
+  margin-bottom: 0.25rem;
+  display: block;
+}
+
+.cpm-details-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 0.9fr 0.9fr 1.2fr auto;
+  gap: 0.5rem;
+  align-items: flex-end;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.cpm-details-grid .form-group {
+  margin-bottom: 0;
+  min-width: 0;
+}
+
+.cpm-desc-group input,
+.cpm-details-grid input,
+.cpm-details-grid select {
+  padding: 0.45rem 0.65rem;
+  font-size: 0.82rem;
+  height: 38px;
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.cpm-desc-group .input-with-icon i,
+.cpm-details-grid .input-with-icon i {
+  font-size: 0.82rem;
+  left: 0.8rem;
+}
+
+.cpm-desc-group .input-with-icon input,
+.cpm-details-grid .input-with-icon input,
+.cpm-details-grid .input-with-icon select {
+  padding-left: 2.1rem;
+}
+
+.cpm-details-grid .form-action-align button {
+  height: 38px;
+  padding: 0 0.95rem;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+/* Lista de Cards de Compra */
+.cpm-purchases-list-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.cpm-list-header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.cpm-list-header h4 {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.cpm-list-sub {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.cpm-cards-container {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-height: 380px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.cpm-purchase-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 1rem 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  transition: transform var(--transition-fast), border-color var(--transition-fast);
+}
+
+.cpm-purchase-card:hover {
+  border-color: rgba(139, 92, 246, 0.35);
+}
+
+.cpm-purchase-card.completed {
+  opacity: 0.75;
+  border-color: rgba(16, 185, 129, 0.3);
+}
+
+.cpm-card-top-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.cpm-store-info {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.cpm-store-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  background: rgba(139, 92, 246, 0.15);
+  color: #a78bfa;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.95rem;
+}
+
+.cpm-store-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.cpm-store-name {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.cpm-store-meta {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.cpm-amounts-badge-box {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.cpm-month-due-info {
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+}
+
+.cpm-month-due-info .month-label {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  color: var(--text-subtle);
+  font-weight: 600;
+}
+
+.cpm-month-due-info .month-val {
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: #a78bfa;
+}
+
+/* Barra de progresso de parcelas */
+.cpm-installment-progress-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.cpm-progress-labels {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.75rem;
+}
+
+.cpm-progress-labels .remaining-text {
+  font-weight: 700;
+  color: var(--amber);
+}
+
+.cpm-progress-labels .remaining-text.done {
+  color: var(--emerald);
+}
+
+.cpm-progress-track {
+  width: 100%;
+  height: 6px;
+  background: var(--bg-input);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+}
+
+.cpm-progress-fill {
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: linear-gradient(90deg, #8b5cf6, #10b981);
+  transition: width 0.3s ease;
+}
+
+/* Ações no card da compra */
+.cpm-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--border-color);
+  padding-top: 0.65rem;
+  gap: 0.5rem;
+}
+
+.cpm-card-actions .actions-left {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.btn-pay-single-installment {
+  padding: 0.3rem 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+  background: rgba(16, 185, 129, 0.15);
+  color: var(--emerald);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  transition: all var(--transition-fast);
+}
+
+.btn-pay-single-installment:hover {
+  background: var(--emerald);
+  color: #fff;
+}
+
+.btn-delete-purchase {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  border: 1px solid var(--border-color);
+  color: var(--text-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 0.8rem;
+  transition: all var(--transition-fast);
+}
+
+.btn-delete-purchase:hover {
+  background: rgba(244, 63, 94, 0.15);
+  color: var(--rose);
+  border-color: var(--rose);
+}
+
+/* Botão Chip no Modal de Pagamento */
+.chip-action.chip-credit {
+  background: rgba(139, 92, 246, 0.15);
+  color: #c084fc;
+  border-color: rgba(139, 92, 246, 0.4);
+}
+
+.chip-action.chip-credit:hover {
+  background: #8b5cf6;
+  color: #fff;
+}
+
+/* ==========================================================================
    Responsividade
    ========================================================================== */
 @media (max-width: 768px) {
@@ -2185,6 +2964,29 @@ textarea:focus {
     gap: 0.75rem;
   }
   .record-right {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .purchase-details-grid,
+  .cpm-details-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .purchase-details-grid .form-group-btn,
+  .cpm-details-grid .form-action-align {
+    grid-column: span 2;
+  }
+  .purchase-details-grid .form-group-btn button,
+  .cpm-details-grid .form-action-align button {
+    width: 100%;
+  }
+  .cpm-stats-grid {
+    grid-template-columns: 1fr;
+  }
+  .cpm-card-top-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .cpm-amounts-badge-box {
     width: 100%;
     justify-content: space-between;
   }

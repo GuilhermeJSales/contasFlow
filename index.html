@@ -459,7 +459,7 @@
 
   <!-- MODAL: Nova / Editar Dívida (Contas que abatem) -->
   <div id="bill-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-hidden="true">
-    <div class="modal-card">
+    <div class="modal-card bill-modal-card">
       <div class="modal-header">
         <div class="modal-title-wrap">
           <div class="modal-icon-badge" id="bill-modal-icon">
@@ -551,6 +551,130 @@
           </div>
         </div>
 
+        <!-- Seção Dinâmica Exclusiva para Cartão de Crédito -->
+        <div id="card-purchases-form-section" class="card-purchases-form-section" style="display: none;">
+          <div class="card-purchases-header">
+            <div class="purchases-header-title">
+              <i class="fa-solid fa-credit-card text-purple"></i>
+              <strong>Compras e Parcelas do Cartão</strong>
+            </div>
+            <span class="purchases-header-hint">Adicione as lojas/compras para calcular a fatura do mês e as parcelas restantes</span>
+          </div>
+
+          <div class="form-group card-closing-day-group">
+            <label for="bill-closing-day">
+              <span>Dia de fechamento da fatura</span>
+              <span class="required">*</span>
+            </label>
+            <div class="input-with-icon">
+              <i class="fa-solid fa-calendar-day"></i>
+              <input type="number" id="bill-closing-day" min="1" max="31" step="1" placeholder="Ex: 25" aria-describedby="bill-closing-day-hint bill-closing-day-error">
+            </div>
+            <span class="field-hint" id="bill-closing-day-hint">Informe o dia do mês em que a fatura fecha (1 a 31).</span>
+            <span class="field-error" id="bill-closing-day-error"></span>
+          </div>
+
+          <!-- Formulário Rápido de Inserção de Compra -->
+          <div class="add-purchase-inline-form">
+            <div class="form-group purchase-desc-group">
+              <label for="new-purch-desc">Loja / O que comprou</label>
+              <div class="input-with-icon">
+                <i class="fa-solid fa-store"></i>
+                <input type="text" id="new-purch-desc" placeholder="Ex: Magazine Luiza, Zara, Mercado...">
+              </div>
+            </div>
+
+            <div class="purchase-details-grid">
+              <div class="form-group">
+                <label for="new-purch-amount">Valor Total (R$)</label>
+                <div class="input-with-icon">
+                  <i class="fa-solid fa-brazilian-real-sign"></i>
+                  <input type="number" id="new-purch-amount" step="0.01" min="0.01" placeholder="500,00">
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="new-purch-installments">Parcelas</label>
+                <div class="input-with-icon">
+                  <i class="fa-solid fa-layer-group"></i>
+                  <select id="new-purch-installments">
+                    <option value="1">1x (À vista)</option>
+                    <option value="2">2x</option>
+                    <option value="3">3x</option>
+                    <option value="4">4x</option>
+                    <option value="5">5x</option>
+                    <option value="6">6x</option>
+                    <option value="7">7x</option>
+                    <option value="8">8x</option>
+                    <option value="9">9x</option>
+                    <option value="10">10x</option>
+                    <option value="12">12x</option>
+                    <option value="18">18x</option>
+                    <option value="24">24x</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="new-purch-paid-count">Já Pagou?</label>
+                <div class="input-with-icon">
+                  <i class="fa-solid fa-check"></i>
+                  <input type="number" id="new-purch-paid-count" min="0" value="0" placeholder="0">
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="new-purch-last-paid-date">Última parcela paga em (se já pagou)</label>
+                <div class="input-with-icon">
+                  <i class="fa-solid fa-calendar-check"></i>
+                  <input type="date" id="new-purch-last-paid-date">
+                </div>
+              </div>
+
+              <div class="form-group form-group-btn">
+                <button type="button" id="btn-add-purchase-row" class="btn-primary btn-sm">
+                  <i class="fa-solid fa-plus"></i> Inserir
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Lista de Compras Adicionadas -->
+          <div id="modal-purchases-table-wrap" class="modal-purchases-table-wrap">
+            <table class="purchases-mini-table">
+              <thead>
+                <tr>
+                  <th>Loja / Descrição</th>
+                  <th>Valor Total</th>
+                  <th>Plano</th>
+                  <th>Parcela / Mês</th>
+                  <th>Faltam</th>
+                  <th>Ação</th>
+                </tr>
+              </thead>
+              <tbody id="modal-purchases-tbody">
+                <!-- Inserido dinamicamente via JS -->
+              </tbody>
+            </table>
+            <div id="modal-purchases-empty" class="purchases-empty-text">Nenhuma compra adicionada ainda. Use os campos acima para adicionar lojas e parcelas.</div>
+          </div>
+
+          <!-- Totalizadores e Sincronização -->
+          <div class="card-purchases-totals-bar">
+            <div class="total-col">
+              <span class="label">Total Acumulado das Compras:</span>
+              <strong id="purch-calc-total" class="val">R$ 0,00</strong>
+            </div>
+            <div class="total-col highlight-col">
+              <span class="label">Fatura Deste Mês (Soma das Parcelas):</span>
+              <strong id="purch-calc-month" class="val text-purple">R$ 0,00</strong>
+            </div>
+            <button type="button" id="btn-sync-bill-amount" class="btn-secondary btn-sm" title="Preenche o Valor Total da Dívida com o total das compras">
+              <i class="fa-solid fa-arrows-rotate"></i> Sincronizar Valor Total
+            </button>
+          </div>
+        </div>
+
         <div class="form-row">
           <div class="form-group full-width">
             <label for="bill-notes">Observações / Detalhes (Opcional)</label>
@@ -625,6 +749,9 @@
               <input type="number" id="pay-amount" step="0.01" min="0.01" placeholder="500,00" required>
             </div>
             <div class="quick-amount-actions">
+              <button type="button" id="pay-fill-month-btn" class="chip-action chip-credit" style="display: none;">
+                <i class="fa-solid fa-credit-card"></i> Fatura deste Mês (<span id="pay-quick-month-label">R$ 0,00</span>)
+              </button>
               <button type="button" id="pay-fill-full-btn" class="chip-action">
                 <i class="fa-solid fa-check-double"></i> Quitar Tudo (<span id="pay-quick-remaining-label">R$ 0,00</span>)
               </button>
@@ -671,6 +798,16 @@
               <i class="fa-regular fa-comment-dots"></i>
               <input type="text" id="pay-note" placeholder="Ex: Parcela 1/3, comprovante no app...">
             </div>
+          </div>
+        </div>
+
+        <div id="pay-advance-installments-box" class="form-row" style="display: none; margin-top: -0.25rem;">
+          <div class="form-group full-width">
+            <label class="checkbox-container" style="font-size: 0.85rem; font-weight: 600;">
+              <input type="checkbox" id="pay-advance-installments" checked>
+              <span class="checkmark"></span>
+              <span>Ao quitar a fatura inteira, avançar parcelas e atualizar o vencimento do cartão</span>
+            </label>
           </div>
         </div>
 
@@ -956,6 +1093,163 @@
 
       <div class="modal-footer">
         <button type="button" class="btn-secondary" data-close-modal="history-modal">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Compras & Parcelas Detalhadas do Cartão de Crédito -->
+  <div id="card-purchases-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <div class="modal-icon-badge bg-purple-soft">
+            <i class="fa-solid fa-credit-card"></i>
+          </div>
+          <div>
+            <h3 id="cpm-card-title">Compras & Parcelas do Cartão</h3>
+            <p id="cpm-card-subtitle">Detalhamento do valor total, o que vence no mês e quantas parcelas faltam</p>
+          </div>
+        </div>
+        <button class="modal-close-btn" data-close-modal="card-purchases-modal" aria-label="Fechar modal">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="card-purchases-modal-body">
+        <!-- 4 Stat Mini Cards -->
+        <div class="cpm-stats-grid">
+          <div class="cpm-stat-box current-month-box">
+            <div class="stat-box-icon"><i class="fa-solid fa-calendar-check"></i></div>
+            <div class="stat-box-content">
+              <span class="box-label">A Pagar Neste Mês (Fatura)</span>
+              <strong id="cpm-stat-month" class="box-val text-purple">R$ 0,00</strong>
+              <small class="box-hint">Soma das parcelas ativas deste mês</small>
+              <small class="box-hint">Próxima fatura (estimativa): <strong id="cpm-stat-next-month" class="text-blue">R$ 0,00</strong></small>
+            </div>
+          </div>
+
+          <div class="cpm-stat-box">
+            <div class="stat-box-icon"><i class="fa-solid fa-calculator"></i></div>
+            <div class="stat-box-content">
+              <span class="box-label">Total Geral das Compras</span>
+              <strong id="cpm-stat-total" class="box-val">R$ 0,00</strong>
+              <small class="box-hint" id="cpm-stat-count">0 compras cadastradas</small>
+            </div>
+          </div>
+
+          <div class="cpm-stat-box">
+            <div class="stat-box-icon"><i class="fa-solid fa-circle-check"></i></div>
+            <div class="stat-box-content">
+              <span class="box-label">Já Quitado das Parcelas</span>
+              <strong id="cpm-stat-paid" class="box-val text-emerald">R$ 0,00</strong>
+              <small class="box-hint" id="cpm-stat-progress">0% liquidado</small>
+            </div>
+          </div>
+
+          <div class="cpm-stat-box">
+            <div class="stat-box-icon"><i class="fa-solid fa-hourglass-half"></i></div>
+            <div class="stat-box-content">
+              <span class="box-label">Saldo Restante Futuro</span>
+              <strong id="cpm-stat-remaining" class="box-val text-amber">R$ 0,00</strong>
+              <small class="box-hint">Parcelas a vencer nos próximos meses</small>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bloco de Inserção de Nova Compra -->
+        <div class="cpm-add-section">
+          <div class="cpm-section-title">
+            <i class="fa-solid fa-cart-plus text-purple"></i>
+            <span>Adicionar Nova Compra a este Cartão</span>
+          </div>
+          <form id="cpm-add-purchase-form" class="cpm-add-form">
+            <div class="form-group cpm-desc-group">
+              <label for="cpm-desc">Loja / O que comprou <span class="required">*</span></label>
+              <div class="input-with-icon">
+                <i class="fa-solid fa-bag-shopping"></i>
+                <input type="text" id="cpm-desc" placeholder="Ex: Magazine Luiza, Zara, Mercado Livre..." required>
+              </div>
+            </div>
+
+            <div class="cpm-details-grid">
+              <div class="form-group">
+                <label for="cpm-amount">Valor Total (R$) <span class="required">*</span></label>
+                <div class="input-with-icon">
+                  <i class="fa-solid fa-brazilian-real-sign"></i>
+                  <input type="number" id="cpm-amount" step="0.01" min="0.01" placeholder="500,00" required>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="cpm-installments">Parcelas <span class="required">*</span></label>
+                <div class="input-with-icon">
+                  <i class="fa-solid fa-layer-group"></i>
+                  <select id="cpm-installments">
+                    <option value="1">1x (À vista)</option>
+                    <option value="2">2x</option>
+                    <option value="3">3x</option>
+                    <option value="4">4x</option>
+                    <option value="5">5x</option>
+                    <option value="6">6x</option>
+                    <option value="7">7x</option>
+                    <option value="8">8x</option>
+                    <option value="9">9x</option>
+                    <option value="10">10x</option>
+                    <option value="12">12x</option>
+                    <option value="18">18x</option>
+                    <option value="24">24x</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="cpm-paid-count">Parcelas pagas</label>
+                <div class="input-with-icon">
+                  <i class="fa-solid fa-check"></i>
+                  <input type="number" id="cpm-paid-count" min="0" value="0" placeholder="0">
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="cpm-last-paid-date">Última parcela paga em (se já pagou)</label>
+                <div class="input-with-icon">
+                  <i class="fa-solid fa-calendar-check"></i>
+                  <input type="date" id="cpm-last-paid-date">
+                </div>
+              </div>
+
+              <div class="form-group form-action-align">
+                <button type="submit" class="btn-primary" style="white-space: nowrap;">
+                  <i class="fa-solid fa-plus"></i> Inserir Compra
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <!-- Lista de Compras do Cartão com Indicadores de Parcelas Faltantes -->
+        <div class="cpm-purchases-list-wrapper">
+          <div class="cpm-list-header">
+            <h4>Compras Ativas & Parcelas (<span id="cpm-list-count">0</span>)</h4>
+            <span class="cpm-list-sub">Veja o valor que compõe o cartão, a parcela deste mês e quantas faltam para cada loja</span>
+          </div>
+
+          <div id="cpm-purchases-container" class="cpm-cards-container">
+            <!-- Rendered by JavaScript -->
+          </div>
+
+          <div id="cpm-empty-state" class="empty-state-mini" style="display: none;">
+            <i class="fa-solid fa-cart-shopping"></i>
+            <p>Nenhuma compra cadastrada neste cartão de crédito ainda.<br>Use o formulário acima para adicionar suas compras e parcelas!</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer" style="justify-content: space-between;">
+        <button type="button" class="btn-secondary" data-close-modal="card-purchases-modal">Fechar</button>
+        <button type="button" id="cpm-pay-month-btn" class="btn-primary btn-emerald">
+          <i class="fa-solid fa-money-bill-wave"></i> Pagar Fatura Deste Mês (<span id="cpm-footer-month-amount">R$ 0,00</span>)
+        </button>
       </div>
     </div>
   </div>
